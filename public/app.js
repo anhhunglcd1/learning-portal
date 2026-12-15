@@ -1,0 +1,539 @@
+const view = document.querySelector('#view');
+const main = document.querySelector('#main');
+const nav = document.querySelector('#nav');
+const menuToggle = document.querySelector('#menu-toggle');
+const account = document.querySelector('#account');
+const dialog = document.querySelector('#dialog');
+const dialogContent = document.querySelector('#dialog-content');
+const roles = { student: 'Học sinh', teacher: 'Giáo viên', admin: 'Quản trị viên' };
+const money = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 2 });
+const date = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
+let user = null;
+let hasInitialized = false;
+let accountOptions = { google: false, passwordReset: false };
+
+function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (character) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[character]);
+}
+
+async function api(path, method = 'GET', body = {}) {
+    const options = method === 'GET' ? {} : {
+        method, body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' }
+    };
+    const response = await fetch('/api' + path, options);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Không thể hoàn tất yêu cầu.');
+    return data;
+}
+
+function notice(message, error = false) {
+    return `<p class="notice${error ? ' error' : ''}" role="status">${escapeHtml(message)}</p>`;
+}
+
+function fullName(person) {
+    return [person?.lastName, person?.firstName].filter(Boolean).join(' ');
+}
+
+function formatDate(value) {
+    return value ? date.format(new Date(value)) : '';
+}
+
+function currentRoute() {
+    const parts = location.hash.slice(1).split('/').map(decodeURIComponent);
+    const [page, id = ''] = parts;
+    return { page, id, parts };
+}
+
+function refreshUnread() {
+    if (!user) return;
+    api('/notifications/summary').then((summary) => {
+        if (!user) return;
+        for (const type of ['messages', 'notifications']) {
+            const badge = nav.querySelector('[data-unread="' + type + '"]');
+            if (badge) badge.textContent = summary[type] > 0 ? ` (${summary[type]})` : '';
+        }
+    }).catch(() => {});
+}
+
+async function refreshAccount() {
+    const session = await api('/me');
+    user = session.user;
+    renderHeader();
+}
+
+window.addEventListener('community:unread-change', refreshUnread);
+
+function setMenuOpen(open) {
+    nav.classList.toggle('is-open', open);
+    menuToggle.setAttribute('aria-expanded', String(open));
+    menuToggle.setAttribute('aria-label', open ? 'Đóng menu' : 'Mở menu');
+}
+
+menuToggle.addEventListener('click', () => setMenuOpen(menuToggle.getAttribute('aria-expanded') !== 'true'));
+nav.addEventListener('click', (event) => {
+    if (event.target.closest('a') && menuToggle.getAttribute('aria-expanded') === 'true') {
+        setMenuOpen(false);
+        menuToggle.focus();
+    }
+});
+document.querySelector('.topbar').addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && menuToggle.getAttribute('aria-expanded') === 'true') {
+        setMenuOpen(false);
+        menuToggle.focus();
+    }
+});
+
+function renderHeader() {
+    const { page } = currentRoute();
+    const active = (name) => page === name ? ' aria-current="page"' : '';
+    nav.innerHTML = `
+        <a href="#kham-pha"${!page || page === 'lop' ? ' aria-current="page"' : active('kham-pha')}>Khám phá</a>
+        <a href="#lop-cua-toi"${active('lop-cua-toi')}>Lớp của tôi</a>
+        ${user ? `<a href="#messages"${active('messages')}>Tin nhắn<span data-unread="messages"></span></a>
+            <a href="#notifications"${active('notifications')}>Thông báo<span data-unread="notifications"></span></a>
+            <a href="#wallet"${active('wallet')}>Ví học tập</a>
+            <a class="menu-profile" href="#profile"${active('profile')}>Hồ sơ</a>` : ''}
+        ${user?.role === 'admin' ? `<a href="#quan-tri"${active('quan-tri')}>Quản trị</a>` : ''}`;
+    account.innerHTML = user
+        ? `<a class="account-name" href="#profile"${active('profile')} title="${roles[user.role]}">${escapeHtml(fullName(user)) || 'Hồ sơ'}</a>
+           <button class="button secondary" type="button">Đăng xuất</button><span class="feedback" role="status"></span>`
+        : '<button class="button" type="button">Đăng nhập</button>';
+    const button = account.querySelector('button');
+    if (user) {
+        button.addEventListener('click', () => runAction(button, async () => {
+            await api('/logout', 'POST');
+            user = null;
+            render();
+        }, account.querySelector('.feedback')));
+    } else {
+        button.addEventListener('click', () => showAuth());
+    }
+    refreshUnread();
+}
+
+async function runAction(button, action, feedback) {
+    button.disabled = true;
+    feedback.textContent = '';
+    feedback.classList.remove('error');
+    try {
+        await action();
+    } catch (error) {
+        feedback.textContent = error.message;
+        feedback.classList.add('error');
+    } finally {
+        button.disabled = false;
+    }
+}
+
+function bindForm(form, action) {
+    form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const data = new FormData(form);
+        runAction(form.querySelector('[type="submit"]'), () => action(data), form.querySelector('.feedback'));
+    });
+}
+
+function openDialog(title, content, wide = false) {
+    dialogContent.innerHTML = `<h2 id="dialog-title">${escapeHtml(title)}</h2>${content}`;
+    dialog.classList.toggle('wide-dialog', wide);
+    if (!dialog.open) dialog.showModal();
+    return dialogContent;
+}
+
+dialog.querySelector('.dialog-close').addEventListener('click', () => dialog.close());
+document.querySelector('.skip-link').addEventListener('click', (event) => {
+    event.preventDefault();
+    document.querySelector('main').focus();
+});
+
+const feedback = '<p class="feedback" role="status"></p>';
+
+function featureTools() {
+    return { api, escapeHtml, bindForm, runAction, notice, openDialog, feedback, formatDate, render, user,
+        refreshAccount, renderLoginPrompt };
+}
+
+function showForgotPassword() {
+    const content = openDialog('Khôi phục mật khẩu', `<form class="stack">
+        <label>Email <input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+        <button class="button" type="submit">Gửi liên kết đặt lại</button>${feedback}</form>`);
+    bindForm(content.querySelector('form'), async (data) => {
+        await api('/auth/password/forgot', 'POST', { email: data.get('email') });
+        openDialog('Kiểm tra hộp thư', notice('Nếu email thuộc một tài khoản đang hoạt động, liên kết đặt lại sẽ được gửi tới bạn.'));
+    });
+}
+
+function renderReset(panel, token) {
+    panel.innerHTML = `<div class="quiz stack"><h1>Đặt lại mật khẩu</h1><form class="panel stack">
+        <label>Mật khẩu mới <input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+        <label>Nhập lại mật khẩu <input name="confirm" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+        <button class="button" type="submit">Đổi mật khẩu</button>${feedback}</form></div>`;
+    bindForm(panel.querySelector('form'), async (data) => {
+        if (data.get('password') !== data.get('confirm')) throw new Error('Hai mật khẩu phải giống nhau.');
+        await api('/auth/password/reset', 'POST', { token, password: data.get('password') });
+        await refreshAccount();
+        location.hash = 'kham-pha';
+        showAuth();
+    });
+}
+
+function renderGoogleStatus(panel, code) {
+    const messages = {
+        existing: 'Email này đã có tài khoản. Đăng nhập bằng mật khẩu rồi vào Hồ sơ để liên kết Google.',
+        linked: 'Đã liên kết tài khoản Google.',
+        'linked-before': 'Tài khoản đã có liên kết Google.',
+        mismatch: 'Email Google phải trùng email hồ sơ.',
+        locked: 'Tài khoản chưa hoạt động.',
+        invalid: 'Phiên đăng nhập Google đã hết hạn hoặc bị hủy.',
+        unavailable: 'Chưa hoàn tất được đăng nhập Google.'
+    };
+    panel.innerHTML = `<div class="stack"><a class="back-link" href="#kham-pha">← Khám phá</a>${notice(messages[code] || messages.invalid)}</div>`;
+}
+
+function addGoogleLink(panel) {
+    if (!user || !accountOptions.google) return;
+    panel.insertAdjacentHTML('beforeend', `<section class="panel stack account-service"><h2>Đăng nhập Google</h2>
+        <div><button type="button" class="button secondary" data-google-link>Liên kết tài khoản</button></div>${feedback}</section>`);
+    const button = panel.querySelector('[data-google-link]');
+    button.addEventListener('click', () => runAction(button, async () => {
+        const { url } = await api('/auth/google/link', 'POST');
+        location.assign(url);
+    }, button.closest('section').querySelector('.feedback')));
+}
+
+function showAuth(mode = 'login') {
+    const registering = mode === 'register';
+    const content = openDialog(registering ? 'Tạo tài khoản' : 'Đăng nhập', `
+        <div class="actions dialog-tabs">
+            <button class="button ${registering ? 'secondary' : ''}" type="button" data-mode="login">Đăng nhập</button>
+            <button class="button ${registering ? '' : 'secondary'}" type="button" data-mode="register">Đăng ký</button>
+        </div>
+        <form class="stack">
+            ${registering ? `
+                <div class="field-row">
+                    <label>Họ và tên đệm <input name="lastName" autocomplete="family-name" maxlength="20" required></label>
+                    <label>Tên <input name="firstName" autocomplete="given-name" maxlength="40" required></label>
+                </div>
+                <label>Vai trò <select name="role"><option value="student">Học sinh</option><option value="teacher">Giáo viên</option></select></label>` : ''}
+            <label>Email <input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+            <label>Mật khẩu <input name="password" type="password" autocomplete="${registering ? 'new-password' : 'current-password'}"
+                ${registering ? 'minlength="8"' : ''} maxlength="128" required></label>
+            <button class="button" type="submit">${registering ? 'Tạo tài khoản' : 'Đăng nhập'}</button>
+            ${feedback}
+        </form>
+        ${!registering ? `<div class="actions account-service">
+            ${accountOptions.google ? '<a class="button secondary" href="/api/auth/google">Tiếp tục với Google</a>' : ''}
+            ${accountOptions.passwordReset ? '<button class="button text" type="button" data-forgot>Quên mật khẩu</button>' : ''}
+        </div>` : ''}`);
+    content.querySelector('[data-forgot]')?.addEventListener('click', showForgotPassword);
+    content.querySelectorAll('[data-mode]').forEach((button) => {
+        button.addEventListener('click', () => showAuth(button.dataset.mode));
+    });
+    bindForm(content.querySelector('form'), async (data) => {
+        const result = await api(registering ? '/register' : '/login', 'POST', Object.fromEntries(data));
+        if (result.pending) {
+            openDialog('Đã gửi đăng ký', '<p class="notice">Tài khoản giáo viên đang chờ quản trị viên duyệt.</p>');
+            return;
+        }
+        user = result.user;
+        dialog.close();
+        render();
+    });
+}
+
+function classCard(item) {
+    const title = escapeHtml(item.title);
+    const free = Number(item.price) === 0;
+    const fee = free ? 'Miễn phí' : money.format(Number(item.price));
+    const tags = (item.tags || []).slice(0, 3);
+    return `<article class="class-card">
+        <div class="card-copy">
+            <div class="card-top"><span class="card-symbol" aria-hidden="true"></span>
+                <span class="class-fee${free ? ' is-free' : ''}">${escapeHtml(fee)}</span></div>
+            <h3><a href="#lop/${encodeURIComponent(item.id)}">${title} <span class="card-arrow" aria-hidden="true">↗</span></a></h3>
+            <p>${escapeHtml(item.teacher || 'Giáo viên chưa cập nhật')}</p>
+            ${item.description ? `<p class="card-description">${escapeHtml(item.description)}</p>` : ''}
+            ${tags.length ? `<ul class="card-tags">${tags.map((tag) => `<li>${escapeHtml(tag)}</li>`).join('')}</ul>` : ''}
+            <span class="meta card-members">${escapeHtml(item.memberCount)} học viên</span>
+        </div>
+    </article>`;
+}
+
+function showClassForm(item) {
+    const content = openDialog(item ? 'Chỉnh sửa lớp học' : 'Tạo lớp học', `
+        <form class="stack">
+            <label>Tên lớp <input name="title" maxlength="40" value="${escapeHtml(item?.title)}" required></label>
+            <label>Mô tả <textarea name="description" maxlength="300">${escapeHtml(item?.description)}</textarea></label>
+            ${window.classTools.classFields(item, featureTools())}
+            <button class="button" type="submit">Lưu lớp học</button>
+            ${feedback}
+        </form>`);
+    bindForm(content.querySelector('form'), async (data) => {
+        const result = await api(item ? '/classes/' + encodeURIComponent(item.id) : '/classes',
+            item ? 'PATCH' : 'POST', { ...Object.fromEntries(data), ...window.classTools.classData(data) });
+        dialog.close();
+        const destination = '#lop/' + encodeURIComponent(result.class.id);
+        if (location.hash === destination) render();
+        else location.hash = destination;
+    });
+}
+
+async function renderCatalog(panel, mine) {
+    if (mine && !user) return renderLoginPrompt(panel, 'Đăng nhập để xem lớp của bạn.');
+    if (!mine) {
+        main.classList.add('is-home');
+        panel.append(document.querySelector('#hero').content.cloneNode(true));
+    }
+    panel.insertAdjacentHTML('beforeend', `
+        <section class="catalog${mine ? '' : ' container'}" aria-labelledby="catalog-title">
+            <div class="section-heading">
+                <div class="heading-copy">
+                    <h2 id="catalog-title">${mine ? 'Lớp của tôi' : 'Tìm lớp học'}</h2>
+                    ${mine ? '<p>Các lớp bạn đang dạy hoặc tham gia.</p>' : ''}
+                </div>
+                ${!mine ? `<form class="search">
+                    <input name="q" type="search" aria-label="Tìm lớp học" placeholder="Tên lớp hoặc giáo viên" maxlength="100">
+                    <button class="button secondary" type="submit">Tìm kiếm</button>
+                </form>` : ''}
+                ${['teacher', 'admin'].includes(user?.role) ? '<button class="button" type="button" data-create>Tạo lớp</button>' : ''}
+            </div>
+            <div class="class-list" aria-live="polite"></div>
+        </section>`);
+    const list = panel.querySelector('.class-list');
+    const search = panel.querySelector('.search');
+    let latestSearch = 0;
+    async function loadClasses(term = '') {
+        const request = ++latestSearch;
+        list.innerHTML = notice('Đang tải lớp học…');
+        try {
+            const query = new URLSearchParams(mine ? { mine: '1' } : { q: term });
+            const tag = panel.querySelector('[data-class-tag]')?.value;
+            if (tag) query.set('tag', tag);
+            if (panel.querySelector('[data-class-recommend]')?.value === '1') query.set('recommend', '1');
+            const { classes } = await api('/classes?' + query);
+            if (request !== latestSearch) return;
+            list.innerHTML = classes.length
+                ? `<div class="cards">${classes.map(classCard).join('')}</div>`
+                : notice(mine ? 'Bạn chưa có lớp học nào.' : term ? 'Không tìm thấy lớp phù hợp.' : 'Chưa có lớp học nào được công bố.');
+        } catch (error) {
+            if (request === latestSearch) list.innerHTML = notice(error.message, true);
+        }
+    }
+    search?.addEventListener('submit', (event) => {
+        event.preventDefault();
+        loadClasses(search.elements.q.value.trim());
+    });
+    panel.querySelector('[data-browse]')?.addEventListener('click', () => {
+        const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+        panel.querySelector('.catalog').scrollIntoView({ behavior });
+        search.elements.q.focus({ preventScroll: true });
+    });
+    panel.querySelector('[data-create]')?.addEventListener('click', () => showClassForm());
+    if (!mine) {
+        await window.classTools.mountCatalog(panel, featureTools());
+        for (const filter of panel.querySelectorAll('[data-class-tag], [data-class-recommend]')) {
+            filter.addEventListener('change', () => loadClasses(search.elements.q.value.trim()));
+        }
+    }
+    await loadClasses();
+}
+
+function renderLoginPrompt(panel, message) {
+    panel.innerHTML = `<div class="panel stack"><p>${escapeHtml(message)}</p><div><button class="button" type="button">Đăng nhập</button></div></div>`;
+    panel.querySelector('button').addEventListener('click', () => showAuth());
+}
+
+function feedPost(post, canWrite) {
+    return `<article class="panel">
+        <h3>${escapeHtml(post.author || 'Thành viên')}</h3>
+        <p class="meta">${formatDate(post.createdAt)}</p>
+        <p class="body-text">${escapeHtml(post.body)}</p>
+        ${post.comments.map((comment) => `<div class="comment">
+            <strong>${escapeHtml(comment.author || 'Thành viên')}</strong>
+            <span class="meta"> · ${formatDate(comment.createdAt)}</span>
+            <p class="body-text">${escapeHtml(comment.body)}</p>
+        </div>`).join('')}
+        ${canWrite ? `<form class="stack" data-post="${escapeHtml(post.id)}">
+            <label>Bình luận <input name="body" maxlength="500" required></label>
+            <div><button class="button secondary" type="submit">Gửi bình luận</button></div>
+            ${feedback}
+        </form>` : ''}
+    </article>`;
+}
+
+async function renderClass(panel, id) {
+    const result = await api('/classes/' + encodeURIComponent(id));
+    const item = result.class;
+    const basePath = '/classes/' + encodeURIComponent(item.id);
+    const canManage = item.owns || user?.role === 'admin';
+    const canWrite = item.owns || item.joined;
+    const canRead = canManage || canWrite;
+    const canJoin = Number(item.price) === 0;
+    panel.innerHTML = `
+        <a class="back-link" href="#kham-pha">← Khám phá lớp học</a>
+        <section class="page-heading class-heading">
+            <h1>${escapeHtml(item.title)}</h1>
+            <p>${escapeHtml(item.description || '')}</p>
+            <p class="meta">${escapeHtml(item.teacher || 'Giáo viên chưa cập nhật')} · ${item.memberCount} học viên ·
+                ${canJoin ? 'Miễn phí' : money.format(Number(item.price))}</p>
+            <div class="actions">
+                ${canManage ? '<button class="button secondary" type="button" data-edit>Sửa lớp</button>' : ''}
+                ${user?.role === 'student' && item.joined ? '<button class="button secondary" type="button" data-join="leave">Rời lớp</button>'
+                    : !canRead && (!user || user.role === 'student') ? `<button class="button" type="button" data-join="join">${canJoin ? 'Tham gia lớp' : 'Tham gia · ' + money.format(Number(item.price))}</button>` : ''}
+                ${feedback}
+            </div>
+        </section>
+        <div class="class-workspace">
+        <aside class="class-rail" aria-label="Điều hướng trong lớp">
+            <p>Trong lớp</p>
+            <button type="button" data-class-jump="discussion" aria-pressed="true">Thảo luận</button>
+            <button type="button" data-class-jump="exams" aria-pressed="false">Bài kiểm tra</button>
+            ${item.active ? '<button type="button" data-class-jump="reviews" aria-pressed="false">Đánh giá lớp</button>' : ''}
+        </aside>
+        <div class="class-layout">
+            <section class="stack class-section" data-class-area="discussion" tabindex="-1">
+                <h2>Thảo luận</h2>
+                ${canWrite ? `<form class="panel stack" data-new-post>
+                    <label>Bài đăng mới <textarea name="body" maxlength="500" required></textarea></label>
+                    <div><button class="button" type="submit">Đăng bài</button></div>
+                    ${feedback}
+                </form>` : ''}
+                ${canRead ? result.posts.map((post) => feedPost(post, canWrite)).join('') || notice('Lớp chưa có bài đăng.')
+                    : notice('Tham gia lớp để xem bài đăng và bình luận.')}
+            </section>
+            <section class="stack">
+                <div class="stack class-section" data-class-area="exams" tabindex="-1">
+                    <div class="actions"><h2>Bài kiểm tra</h2>
+                    ${canManage ? '<button class="button secondary" type="button" data-exam-create>Tạo bài</button>' : ''}</div>
+                    <div data-exam-list>${notice(canRead ? 'Đang tải bài kiểm tra…' : 'Tham gia lớp để xem bài kiểm tra.')}</div>
+                </div>
+            </section>
+        </div>
+        </div>`;
+    panel.querySelector('[data-edit]')?.addEventListener('click', () => showClassForm(item));
+    const join = panel.querySelector('[data-join]');
+    join?.addEventListener('click', () => {
+        if (!user) return showAuth();
+        const updateMembership = async () => {
+            await api(basePath + '/' + join.dataset.join, 'POST', join.dataset.join === 'join' ? { price: item.price } : {});
+            render();
+        };
+        if (canJoin) return runAction(join, updateMembership, join.parentElement.querySelector('.feedback'));
+        const paying = join.dataset.join === 'join';
+        const content = openDialog(paying ? 'Xác nhận tham gia lớp' : 'Xác nhận rời lớp', `
+            <div class="stack">
+                <p>${paying ? 'Số tiền trừ từ ví học tập là ' + money.format(Number(item.price)) + '.'
+                    : 'Bạn sẽ mất quyền truy cập lớp. Khi tham gia lại, học phí sẽ được tính theo giá hiện tại.'}</p>
+                <div class="actions"><button class="button" type="button">Xác nhận</button><a class="button secondary" href="#wallet" data-wallet-link>Mở ví</a></div>
+                ${feedback}
+            </div>`);
+        const confirm = content.querySelector('button');
+        content.querySelector('[data-wallet-link]').addEventListener('click', () => dialog.close());
+        confirm.addEventListener('click', () => runAction(confirm, async () => {
+            await updateMembership();
+            dialog.close();
+        }, content.querySelector('.feedback')));
+    });
+    for (const form of panel.querySelectorAll('[data-post], [data-new-post]')) {
+        bindForm(form, async (data) => {
+            const path = basePath + '/posts' + (form.dataset.post ? '/' + encodeURIComponent(form.dataset.post) + '/comments' : '');
+            await api(path, 'POST', { body: data.get('body'), attachments: await window.classTools.attachmentData(data) });
+            render();
+        });
+    }
+    const tools = featureTools();
+    panel.querySelector('[data-exam-create]')?.addEventListener('click', () => window.examTools.showForm(tools, basePath));
+    await window.classTools.mountClass(panel, item, result.posts, tools);
+    const reviews = panel.querySelector('[data-class-reviews]')?.closest('section');
+    if (reviews) {
+        reviews.dataset.classArea = 'reviews';
+        reviews.tabIndex = -1;
+        reviews.classList.add('class-section');
+    }
+    const jumps = panel.querySelectorAll('[data-class-jump]');
+    for (const jump of jumps) {
+        jump.addEventListener('click', () => {
+            const target = panel.querySelector('[data-class-area="' + jump.dataset.classJump + '"]');
+            if (!target) return;
+            jumps.forEach((button) => button.setAttribute('aria-pressed', String(button === jump)));
+            target.focus({ preventScroll: true });
+            target.scrollIntoView({ block: 'start' });
+        });
+    }
+    if (canRead) await window.examTools.renderList(tools, panel.querySelector('[data-exam-list]'), basePath, canManage);
+}
+
+async function renderAdmin(panel) {
+    if (user?.role !== 'admin') {
+        panel.innerHTML = notice('Trang này dành cho quản trị viên.', true);
+        return;
+    }
+    const { teachers } = await api('/admin/teachers');
+    panel.innerHTML = `<div class="page-heading"><h1>Quản trị</h1></div>
+        <div class="actions admin-links"><a class="button secondary" href="#admin/users">Người dùng</a>
+            <a class="button secondary" href="#admin-wallet">Đối soát ví</a></div>
+        <h2>Duyệt giáo viên</h2>
+        ${teachers.length ? `<div class="panel">${teachers.map((teacher) => `<div class="list-row">
+            <div><h3>${escapeHtml(fullName(teacher))}</h3><p class="meta">${escapeHtml(teacher.email)}</p>${feedback}</div>
+            <button class="button" type="button" data-approve="${escapeHtml(teacher.id)}">Phê duyệt</button>
+        </div>`).join('')}</div>` : notice('Không có tài khoản giáo viên chờ duyệt.')}`;
+    panel.querySelectorAll('[data-approve]').forEach((button) => {
+        button.addEventListener('click', () => runAction(button, async () => {
+            await api('/admin/users/' + encodeURIComponent(button.dataset.approve) + '/teacher-application', 'POST', { approve: true });
+            render();
+        }, button.parentElement.querySelector('.feedback')));
+    });
+    await window.classTools.mountAdmin(panel, featureTools());
+}
+
+async function render() {
+    const panel = document.createElement('div');
+    main.classList.remove('is-home');
+    view.replaceChildren(panel);
+    try {
+        renderHeader();
+        const { page, id, parts } = currentRoute();
+        if (page === 'lop' || page === 'thi' || page === 'quan-tri') {
+            panel.innerHTML = notice('Đang tải…');
+            if (page === 'lop') await renderClass(panel, id);
+            if (page === 'thi') {
+                if (!user) renderLoginPrompt(panel, 'Đăng nhập để làm bài kiểm tra.');
+                else await window.examTools.renderAttempt(featureTools(), panel, id);
+            }
+            if (page === 'quan-tri') await renderAdmin(panel);
+        } else if (window.community.canRender(parts)) {
+            await window.community.render(panel, parts, featureTools());
+            if (page === 'profile' && (!id || id === user?.id)) addGoogleLink(panel);
+        } else if (page === 'wallet' || page === 'admin-wallet') {
+            if (!user) renderLoginPrompt(panel, 'Đăng nhập để mở ví học tập.');
+            else if (page === 'wallet') await window.walletTools.renderWallet(panel, featureTools());
+            else if (user.role === 'admin') await window.walletTools.renderAdmin(panel, featureTools());
+            else panel.innerHTML = notice('Trang này dành cho quản trị viên.', true);
+        } else if (page === 'reset') {
+            renderReset(panel, id);
+        } else if (page === 'google') {
+            renderGoogleStatus(panel, id);
+        } else {
+            await renderCatalog(panel, page === 'lop-cua-toi');
+        }
+    } catch (error) {
+        panel.innerHTML = notice(error.message, true);
+    }
+}
+
+document.querySelector('#sign-in').addEventListener('click', () => showAuth());
+window.addEventListener('hashchange', () => {
+    if (hasInitialized) {
+        setMenuOpen(false);
+        window.scrollTo(0, 0);
+        render();
+    }
+});
+Promise.allSettled([api('/me'), api('/auth/options')]).then(([session, options]) => {
+    if (session.status === 'fulfilled') user = session.value.user;
+    if (options.status === 'fulfilled') accountOptions = options.value;
+    hasInitialized = true;
+    render();
+});

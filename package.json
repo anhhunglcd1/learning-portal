@@ -1,0 +1,23 @@
+{
+  "name": "learning-portal",
+  "version": "1.0.0",
+  "description": "Cổng dạy và học trực tuyến với Express và MySQL",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "start:railway": "node --env-file=.env.railway index.js",
+    "admin:create": "node scripts/create-admin.js",
+    "db:migrate": "node scripts/migrate.js"
+  },
+  "private": true,
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "mysql2": "^3.26.6",
+    "nodemailer": "^10.6.7"
+  }
+}

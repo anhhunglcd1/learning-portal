@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#ffffff">
+    <title>Dạy Học Trực Tuyến</title>
+    <link rel="stylesheet" href="/fonts.css">
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/home.css">
+    <script src="/community.js" defer></script>
+    <script src="/class-tools.js" defer></script>
+    <script src="/exam-tools.js" defer></script>
+    <script src="/wallet.js" defer></script>
+    <script src="/app.js" defer></script>
+</head>
+<body>
+    <a class="skip-link" href="#main">Đến nội dung chính</a>
+    <header class="topbar">
+        <div class="container topbar-content">
+            <a class="brand" href="#kham-pha">
+                <span class="brand-mark" aria-hidden="true"></span>
+                <span>Dạy Học Trực Tuyến</span>
+            </a>
+            <nav id="nav" aria-label="Điều hướng chính">
+                <a href="#kham-pha" aria-current="page">Khám phá</a>
+                <a href="#lop-cua-toi">Lớp của tôi</a>
+            </nav>
+            <div id="account" class="account">
+                <button id="sign-in" class="button" type="button">Đăng nhập</button>
+            </div>
+            <button id="menu-toggle" class="icon-button menu-toggle" type="button"
+                aria-label="Mở menu" aria-controls="nav" aria-expanded="false">
+                <span aria-hidden="true"></span>
+            </button>
+        </div>
+    </header>
+
+    <main id="main" class="container" tabindex="-1">
+        <div id="view"><p class="notice" role="status">Đang tải cổng học tập…</p></div>
+    </main>
+    <footer class="site-footer">
+        <div class="container footer">
+            <a class="brand" href="#kham-pha">
+                <span class="brand-mark" aria-hidden="true"></span>
+                <span>Dạy Học Trực Tuyến</span>
+            </a>
+            <div class="footer-links">
+                <a href="#kham-pha">Khám phá</a>
+                <a href="#lop-cua-toi">Lớp của tôi</a>
+            </div>
+        </div>
+    </footer>
+
+    <template id="hero">
+        <section class="hero" aria-labelledby="hero-title">
+            <div class="container hero-inner">
+                <div class="hero-copy">
+                    <h1 id="hero-title">Dạy và học trực tuyến</h1>
+                    <p>Tìm lớp học phù hợp, trao đổi cùng giáo viên và làm bài kiểm tra trong một không gian học tập.</p>
+                    <div class="hero-actions">
+                        <button class="button hero-button" type="button" data-browse>
+                            Khám phá lớp học <span aria-hidden="true">↓</span>
+                        </button>
+                        <a class="button secondary hero-secondary" href="#lop-cua-toi">Lớp của tôi <span aria-hidden="true">↗</span></a>
+                    </div>
+                </div>
+                <section class="portal-preview" aria-labelledby="preview-title">
+                    <div class="preview-bar">
+                        <span class="preview-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                        <span>Không gian học tập</span>
+                    </div>
+                    <div class="preview-grid">
+                        <div class="preview-content">
+                            <h2 id="preview-title">Học cùng lớp của bạn</h2>
+                            <ul class="preview-links">
+                                <li><a href="#lop-cua-toi"><span class="preview-icon preview-icon-classes" aria-hidden="true"></span>Lớp đã tham gia<span class="preview-arrow" aria-hidden="true">↗</span></a></li>
+                                <li><a href="#messages"><span class="preview-icon preview-icon-messages" aria-hidden="true"></span>Nhắn tin với giáo viên<span class="preview-arrow" aria-hidden="true">↗</span></a></li>
+                            </ul>
+                        </div>
+                        <img class="preview-photo" src="/study-desk.jpg" width="1060" height="707" alt="Một người đang ghi bài vào sổ tay">
+                    </div>
+                </section>
+            </div>
+        </section>
+    </template>
+
+    <dialog id="dialog" aria-labelledby="dialog-title">
+        <div id="dialog-content"></div>
+        <button type="button" class="icon-button dialog-close" aria-label="Đóng">×</button>
+    </dialog>
+</body>
+</html>
