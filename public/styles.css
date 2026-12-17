@@ -331,6 +331,25 @@ input:not([type="radio"], [type="checkbox"]), textarea, select {
     transition: border-color 150ms ease;
 }
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+.password-field { position: relative; min-width: 0; }
+.password-field label input { min-height: 44px; padding-inline-end: 3rem; }
+.password-field input::-ms-reveal { display: none; }
+.password-toggle {
+    position: absolute;
+    inset-inline-end: 0;
+    bottom: 0;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--muted);
+}
+.password-toggle:hover, .password-toggle:focus-visible { color: var(--ink); }
+.password-toggle:focus-visible { outline-offset: -4px; }
 input:not([type="radio"], [type="checkbox"]):focus, textarea:focus, select:focus { border-color: var(--mint-focus); }
 input:disabled, textarea:disabled, select:disabled { background: var(--surface); color: var(--muted); }
 input[type="file"] { padding-block: .375rem; font-size: .875rem; }

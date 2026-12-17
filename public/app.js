@@ -165,9 +165,54 @@ function bindPasswordChecklist(input) {
     return update;
 }
 
+let passwordFieldCount = 0;
+
+function addPasswordToggle(input) {
+    const label = input.closest('label');
+    const names = {
+        confirm: 'mật khẩu nhập lại',
+        currentPassword: 'mật khẩu hiện tại',
+        password: input.autocomplete === 'new-password' ? 'mật khẩu mới' : 'mật khẩu'
+    };
+    const field = document.createElement('div');
+    field.className = 'password-field';
+    label.before(field);
+    field.append(label);
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'password-toggle';
+    input.id ||= `password-field-${++passwordFieldCount}`;
+    input.spellcheck = false;
+    input.autocapitalize = 'none';
+    button.setAttribute('aria-controls', input.id);
+    button.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+        <circle cx="12" cy="12" r="3"/>
+        <path class="eye-slash" d="m3 3 18 18"/>
+    </svg>`;
+    field.append(button);
+
+    function setVisible(visible) {
+        input.type = visible ? 'text' : 'password';
+        button.title = `${visible ? 'Ẩn' : 'Hiện'} ${names[input.name] || 'mật khẩu'}`;
+        button.setAttribute('aria-label', button.title);
+        button.querySelector('.eye-slash').toggleAttribute('hidden', !visible);
+    }
+
+    button.addEventListener('pointerdown', event => {
+        if (document.activeElement === input) event.preventDefault();
+    });
+    button.addEventListener('click', () => setVisible(input.type === 'password'));
+    input.form.addEventListener('reset', () => setVisible(false));
+    setVisible(false);
+}
+
 function bindForm(form, action) {
     const newPassword = form.querySelector('[data-password-rules]');
     const updatePassword = newPassword && bindPasswordChecklist(newPassword);
+    form.querySelectorAll('input[type="password"]').forEach(addPasswordToggle);
     form.addEventListener('submit', (event) => {
         event.preventDefault();
         if (updatePassword) {
