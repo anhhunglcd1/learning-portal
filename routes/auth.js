@@ -22,17 +22,22 @@ function text(value) {
     return typeof value === 'string' ? value.trim() : '';
 }
 
+function validateEmail(value) {
+    const email = text(value).toLowerCase();
+    if (email.length > 254 || !emailPattern.test(email)) {
+        throw accountError(400, 'Địa chỉ email không hợp lệ.');
+    }
+    return email;
+}
+
 function validateAccount({ firstName, lastName, email, password }) {
     firstName = text(firstName);
     lastName = text(lastName);
-    email = text(email).toLowerCase();
 
     if (!firstName || [...firstName].length > 40 || !lastName || [...lastName].length > 20) {
         throw accountError(400, 'Nhập tên (tối đa 40 ký tự) và họ (tối đa 20 ký tự).');
     }
-    if (email.length > 254 || !emailPattern.test(email)) {
-        throw accountError(400, 'Địa chỉ email không hợp lệ.');
-    }
+    email = validateEmail(email);
     if (typeof password !== 'string' || password.length < 8 || password.length > 128) {
         throw accountError(400, 'Mật khẩu phải có từ 8 đến 128 ký tự.');
     }
@@ -152,38 +157,6 @@ function createAuth(pool) {
         next();
     }
 
-    router.post('/register', async (req, res) => {
-        const body = req.body ?? {};
-        const { role } = body;
-        if (role !== 'student' && role !== 'teacher') {
-            throw accountError(400, 'Chọn vai trò học sinh hoặc giáo viên.');
-        }
-        const account = validateAccount(body);
-
-        if (role === 'student') {
-            const user = await insertUser(pool, account, { role, active: true });
-            startSession(req, res, user);
-            return res.status(201).json({ pending: false, user });
-        }
-
-        const connection = await pool.getConnection();
-        try {
-            await connection.beginTransaction();
-            const user = await insertUser(connection, account, { role, active: false });
-            await connection.execute(`
-                INSERT INTO PheDuyet (Ma_ND, Ngay_Dang_Ky, Trang_Thai)
-                VALUES (?, UTC_TIMESTAMP(6), 0)
-            `, [user.id]);
-            await connection.commit();
-        } catch (error) {
-            await connection.rollback();
-            throw error;
-        } finally {
-            connection.release();
-        }
-        res.status(201).json({ pending: true });
-    });
-
     router.post('/login', async (req, res) => {
         const { email: inputEmail, password } = req.body ?? {};
         const email = text(inputEmail).toLowerCase();
@@ -247,4 +220,4 @@ function createAuth(pool) {
     return { router, requireUser, optionalUser, startSession, clearUserSessions };
 }
 
-module.exports = { createAuth, insertUser, validateAccount, hashPassword, verifyPassword };
+module.exports = { createAuth, insertUser, validateAccount, validateEmail, hashPassword, verifyPassword };

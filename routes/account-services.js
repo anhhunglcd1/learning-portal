@@ -1,6 +1,5 @@
 const { Router } = require('express');
 const { randomBytes, createHash } = require('node:crypto');
-const nodemailer = require('nodemailer');
 const transact = require('../lib/transaction');
 const { insertUser, hashPassword } = require('./auth');
 
@@ -27,40 +26,9 @@ function appOrigin() {
     return ['http:', 'https:'].includes(url?.protocol) ? url.origin : null;
 }
 
-function createEmailSender(origin) {
-    if (!origin) return null;
-    const { RESEND_API_KEY: resendApiKey, RESEND_FROM: resendFrom, SMTP_FROM: smtpFrom } = process.env;
-    if (resendApiKey && resendFrom) {
-        return async (message) => {
-            const response = await fetch('https://api.resend.com/emails', {
-                method: 'POST',
-                headers: { Authorization: 'Bearer ' + resendApiKey, 'Content-Type': 'application/json' },
-                body: JSON.stringify({ from: resendFrom, ...message }),
-                redirect: 'error',
-                signal: AbortSignal.timeout(10_000)
-            });
-            await response.body?.cancel();
-            if (!response.ok) {
-                throw Object.assign(new Error('Resend rejected the email.'), { code: `RESEND_HTTP_${response.status}` });
-            }
-        };
-    }
-    if (!process.env.SMTP_HOST || !smtpFrom) return null;
-    const port = Number(process.env.SMTP_PORT || 587);
-    const secure = port === 465 || process.env.SMTP_SECURE === 'true';
-    const smtp = nodemailer.createTransport({
-        host: process.env.SMTP_HOST, port, secure,
-        requireTLS: !secure && process.env.SMTP_REQUIRE_TLS !== 'false',
-        auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD } : undefined,
-        connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 10000
-    });
-    return (message) => smtp.sendMail({ from: smtpFrom, ...message });
-}
-
-function createAccountServices(pool, auth) {
+function createAccountServices(pool, auth, sendEmail) {
     const router = Router();
     const origin = appOrigin();
-    const sendEmail = createEmailSender(origin);
     const clientId = process.env.GOOGLE_CLIENT_ID;
     const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
     const redirectUri = origin ? origin + googlePath + '/callback' : null;
@@ -69,11 +37,11 @@ function createAccountServices(pool, auth) {
     const resetLimits = new Map();
 
     router.get('/auth/options', (req, res) => {
-        res.json({ google: googleAvailable, passwordReset: Boolean(sendEmail) });
+        res.json({ google: googleAvailable, passwordReset: Boolean(origin && sendEmail) });
     });
 
     router.post('/auth/password/forgot', async (req, res) => {
-        if (!sendEmail) fail(503, 'Máy chủ chưa cấu hình email khôi phục.');
+        if (!origin || !sendEmail) fail(503, 'Máy chủ chưa cấu hình email khôi phục.');
         const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
         if (!emailPattern.test(email) || email.length > 254) fail(400, 'Địa chỉ email không hợp lệ.');
         const now = Date.now();

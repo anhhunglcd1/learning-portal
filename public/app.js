@@ -203,6 +203,47 @@ function addGoogleLink(panel) {
     }, button.closest('section').querySelector('.feedback')));
 }
 
+function completeAuth(result) {
+    if (result.pending) {
+        openDialog('Đã gửi đăng ký', notice('Tài khoản giáo viên đang chờ quản trị viên duyệt.'));
+        return;
+    }
+    user = result.user;
+    dialog.close();
+    render();
+}
+
+function showRegistrationCode(credentials, verification) {
+    let { challenge } = verification;
+    const content = openDialog('Xác nhận email', `<form class="stack">
+        <p>Nhập mã OTP 6 số đã gửi đến <strong>${escapeHtml(verification.email)}</strong>. Mã có hiệu lực trong 10 phút.</p>
+        <label>Mã OTP <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}"
+            title="Nhập đúng 6 chữ số" maxlength="6" required></label>
+        <div class="actions">
+            <button class="button" type="submit">Xác nhận email</button>
+            <button class="button secondary" type="button" data-resend>Gửi lại mã</button>
+            <button class="button text" type="button" data-register-back>Quay lại đăng ký</button>
+        </div>${feedback}</form>`);
+    const form = content.querySelector('form');
+    const codeInput = form.elements.code;
+    const status = form.querySelector('.feedback');
+    const resend = form.querySelector('[data-resend]');
+
+    bindForm(form, async (data) => {
+        const result = await api('/register', 'POST', { ...credentials, challenge, code: data.get('code') });
+        completeAuth(result);
+    });
+    resend.addEventListener('click', () => runAction(resend, async () => {
+        const next = await api('/register/code', 'POST', { email: verification.email });
+        challenge = next.challenge;
+        codeInput.value = '';
+        codeInput.focus();
+        status.textContent = 'Đã gửi lại mã xác nhận.';
+    }, status));
+    form.querySelector('[data-register-back]').addEventListener('click', () => showAuth('register'));
+    codeInput.focus();
+}
+
 function showAuth(mode = 'login') {
     const registering = mode === 'register';
     const content = openDialog(registering ? 'Tạo tài khoản' : 'Đăng nhập', `
@@ -222,7 +263,7 @@ function showAuth(mode = 'login') {
                 ${registering ? 'minlength="8"' : ''} maxlength="128" required></label>
             ${registering ? `<label>Nhập lại mật khẩu <input name="confirm" type="password" autocomplete="new-password"
                 minlength="8" maxlength="128" required></label>` : ''}
-            <button class="button" type="submit">${registering ? 'Tạo tài khoản' : 'Đăng nhập'}</button>
+            <button class="button" type="submit">${registering ? 'Gửi mã xác nhận' : 'Đăng nhập'}</button>
             ${feedback}
         </form>
         ${!registering ? `<div class="actions account-service">
@@ -235,15 +276,12 @@ function showAuth(mode = 'login') {
     });
     bindForm(content.querySelector('form'), async (data) => {
         const { confirm, ...credentials } = Object.fromEntries(data);
-        if (registering && credentials.password !== confirm) throw new Error('Hai mật khẩu phải giống nhau.');
-        const result = await api(registering ? '/register' : '/login', 'POST', credentials);
-        if (result.pending) {
-            openDialog('Đã gửi đăng ký', '<p class="notice">Tài khoản giáo viên đang chờ quản trị viên duyệt.</p>');
-            return;
+        if (registering) {
+            if (credentials.password !== confirm) throw new Error('Hai mật khẩu phải giống nhau.');
+            const verification = await api('/register/code', 'POST', { email: credentials.email });
+            return showRegistrationCode(credentials, verification);
         }
-        user = result.user;
-        dialog.close();
-        render();
+        completeAuth(await api('/login', 'POST', credentials));
     });
 }
 

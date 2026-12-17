@@ -1,7 +1,9 @@
 const path = require('node:path');
 const express = require('express');
 const pool = require('./db');
+const createEmailSender = require('./lib/email');
 const { createAuth } = require('./routes/auth');
+const createRegistration = require('./routes/registration');
 const createClasses = require('./routes/classes');
 const createExams = require('./routes/exams');
 const createAccountServices = require('./routes/account-services');
@@ -13,6 +15,7 @@ const app = express();
 const port = Number(process.env.PORT || 3000);
 const host = process.env.HOST || '127.0.0.1';
 const auth = createAuth(pool);
+const sendEmail = createEmailSender();
 const momo = createMomo(pool, auth);
 
 app.disable('x-powered-by');
@@ -59,8 +62,8 @@ app.use('/api', (req, res, next) => {
         return res.status(415).json({ error: 'Yêu cầu cần gửi dữ liệu JSON.' });
     }
     next();
-}, auth.router, createAccountServices(pool, auth), createCommunity(pool, auth), createClasses(pool, auth), createExams(pool, auth),
-createWallet(pool, auth, momo.mode), momo.router);
+}, auth.router, createRegistration(pool, auth, sendEmail), createAccountServices(pool, auth, sendEmail),
+createCommunity(pool, auth), createClasses(pool, auth), createExams(pool, auth), createWallet(pool, auth, momo.mode), momo.router);
 app.use('/api', (req, res) => {
     res.status(404).json({ error: 'Không tìm thấy đường dẫn.' });
 });

@@ -23,6 +23,17 @@ CREATE TABLE IF NOT EXISTS PasswordReset (
     FOREIGN KEY (Ma_ND) REFERENCES NguoiDung (Ma_ND) ON DELETE CASCADE
 ) ENGINE = InnoDB;
 
+CREATE TABLE IF NOT EXISTS RegistrationVerification (
+    Email VARCHAR(254) PRIMARY KEY,
+    ChallengeHash BINARY(32) NOT NULL,
+    CodeHash BINARY(32) NOT NULL,
+    FailedAttempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    SendCount TINYINT UNSIGNED NOT NULL DEFAULT 1,
+    SentAt DATETIME(6) NOT NULL,
+    ExpiresAt DATETIME(6) NOT NULL,
+    INDEX idx_registration_verification_expiry (ExpiresAt)
+) ENGINE = InnoDB;
+
 CREATE TABLE IF NOT EXISTS GoogleIdentity (
     Subject VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
     Ma_ND CHAR(7) NOT NULL UNIQUE,
