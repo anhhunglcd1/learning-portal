@@ -19,7 +19,7 @@ Yêu cầu Node.js 22.1 trở lên và MySQL 8.0.19 trở lên.
 
 ## Tạo quản trị viên
 
-Thêm `ADMIN_EMAIL` và `ADMIN_PASSWORD` vào `.env`. Mật khẩu có ít nhất 8 ký tự. Chạy `npm.cmd run admin:create`, rồi xóa hai dòng cấu hình này. Đăng nhập bằng tài khoản vừa tạo và vào **Quản trị** để duyệt yêu cầu đăng ký của giáo viên.
+Thêm `ADMIN_EMAIL` và `ADMIN_PASSWORD` vào `.env`. Mật khẩu cần ít nhất 8 ký tự, gồm chữ hoa, chữ thường và ký tự đặc biệt. Chạy `npm.cmd run admin:create`, rồi xóa hai dòng cấu hình này. Đăng nhập bằng tài khoản vừa tạo và vào **Quản trị** để duyệt yêu cầu đăng ký của giáo viên.
 
 ## Các chức năng
 

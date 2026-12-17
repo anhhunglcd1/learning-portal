@@ -1,7 +1,7 @@
 const { Router } = require('express');
 const { randomBytes, createHash } = require('node:crypto');
 const transact = require('../lib/transaction');
-const { insertUser, hashPassword } = require('./auth');
+const { insertUser, hashPassword, validateNewPassword } = require('./auth');
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const tokenPattern = /^[a-zA-Z0-9_-]{43}$/;
@@ -76,10 +76,8 @@ function createAccountServices(pool, auth, sendEmail) {
 
     router.post('/auth/password/reset', async (req, res) => {
         const { token, password } = req.body ?? {};
-        if (typeof token !== 'string' || !tokenPattern.test(token) ||
-            typeof password !== 'string' || password.length < 8 || password.length > 128) {
-            fail(400, 'Liên kết hoặc mật khẩu mới không hợp lệ.');
-        }
+        if (typeof token !== 'string' || !tokenPattern.test(token)) fail(400, 'Liên kết đặt lại mật khẩu không hợp lệ.');
+        validateNewPassword(password);
         const fingerprint = digest(token);
         const [[found]] = await pool.execute(`
             SELECT Ma_ND FROM PasswordReset WHERE TokenHash = ? AND ExpiresAt > UTC_TIMESTAMP(6)`, [fingerprint]);

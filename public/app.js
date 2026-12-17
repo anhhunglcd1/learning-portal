@@ -125,9 +125,55 @@ async function runAction(button, action, feedback) {
     }
 }
 
+function bindPasswordChecklist(input) {
+    const labels = {
+        length: 'Ít nhất 8 ký tự',
+        upper: 'Có chữ hoa',
+        lower: 'Có chữ thường',
+        special: 'Có ký tự đặc biệt (ví dụ !, @, #)'
+    };
+    const list = document.createElement('ul');
+    list.id = input.dataset.passwordRules;
+    list.className = 'password-rules';
+    list.setAttribute('aria-label', 'Điều kiện mật khẩu');
+    list.setAttribute('aria-live', 'polite');
+    list.innerHTML = Object.entries(labels).map(([key, label]) => `
+        <li data-rule="${key}" aria-atomic="true">
+            <span class="rule-mark" aria-hidden="true">○</span>
+            <span>${label}<span class="visually-hidden">, chưa đạt</span></span>
+        </li>`).join('');
+    input.setAttribute('aria-describedby', list.id);
+    input.closest('label').after(list);
+
+    function update() {
+        const checks = window.passwordPolicy.check(input.value);
+        for (const row of list.children) {
+            const met = checks[row.dataset.rule];
+            if (met === row.classList.contains('met')) continue;
+            row.classList.toggle('met', met);
+            row.querySelector('.rule-mark').textContent = met ? '✓' : '○';
+            row.querySelector('.visually-hidden').textContent = met ? ', đã đạt' : ', chưa đạt';
+        }
+        const firstMissing = Object.keys(labels).find(key => !checks[key]);
+        input.setCustomValidity(input.value && firstMissing ? `Mật khẩu còn thiếu điều kiện “${labels[firstMissing]}”.` : '');
+    }
+
+    input.addEventListener('input', update);
+    input.addEventListener('change', update);
+    input.form.addEventListener('reset', () => queueMicrotask(update));
+    update();
+    return update;
+}
+
 function bindForm(form, action) {
+    const newPassword = form.querySelector('[data-password-rules]');
+    const updatePassword = newPassword && bindPasswordChecklist(newPassword);
     form.addEventListener('submit', (event) => {
         event.preventDefault();
+        if (updatePassword) {
+            updatePassword();
+            if (!newPassword.reportValidity()) return;
+        }
         const data = new FormData(form);
         runAction(form.querySelector('[type="submit"]'), () => action(data), form.querySelector('.feedback'));
     });
@@ -165,7 +211,7 @@ function showForgotPassword() {
 
 function renderReset(panel, token) {
     panel.innerHTML = `<div class="quiz stack"><h1>Đặt lại mật khẩu</h1><form class="panel stack">
-        <label>Mật khẩu mới <input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+        <label>Mật khẩu mới <input name="password" type="password" autocomplete="new-password" data-password-rules="reset-password-rules" minlength="8" maxlength="128" required></label>
         <label>Nhập lại mật khẩu <input name="confirm" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
         <button class="button" type="submit">Đổi mật khẩu</button>${feedback}</form></div>`;
     bindForm(panel.querySelector('form'), async (data) => {
@@ -258,7 +304,7 @@ function showAuth(mode = 'login') {
                 <label>Vai trò <select name="role"><option value="student">Học sinh</option><option value="teacher">Giáo viên</option></select></label>` : ''}
             <label>Email <input name="email" type="email" autocomplete="email" maxlength="254" required></label>
             <label>Mật khẩu <input name="password" type="password" autocomplete="${registering ? 'new-password' : 'current-password'}"
-                ${registering ? 'minlength="8"' : ''} maxlength="128" required></label>
+                ${registering ? 'minlength="8" data-password-rules="register-password-rules"' : ''} maxlength="128" required></label>
             ${registering ? `<label>Nhập lại mật khẩu <input name="confirm" type="password" autocomplete="new-password"
                 minlength="8" maxlength="128" required></label>` : ''}
             <button class="button" type="submit">${registering ? 'Gửi mã xác nhận' : 'Đăng nhập'}</button>

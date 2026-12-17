@@ -4,7 +4,7 @@ const { randomBytes, randomInt } = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { Router } = require('express');
-const { hashPassword, verifyPassword } = require('./auth');
+const { hashPassword, verifyPassword, validateNewPassword } = require('./auth');
 
 const roles = { '01': 'admin', '02': 'teacher', '03': 'student' };
 const people = 'u.Ma_ND AS id, u.Ten AS firstName, u.Ho_Lot AS lastName, u.Ma_Loai AS roleCode';
@@ -161,10 +161,10 @@ function createCommunity(pool, auth) {
 
     router.put('/profile/password', requireUser, async (req, res) => {
         const { currentPassword, password } = req.body ?? {};
-        if (typeof currentPassword !== 'string' || !currentPassword || currentPassword.length > 128
-            || typeof password !== 'string' || password.length < 8 || password.length > 128) {
-            throw problem(400, 'Nhập mật khẩu hiện tại và mật khẩu mới từ 8 đến 128 ký tự.');
+        if (typeof currentPassword !== 'string' || !currentPassword || currentPassword.length > 128) {
+            throw problem(400, 'Nhập mật khẩu hiện tại hợp lệ.');
         }
+        validateNewPassword(password);
         const [[row]] = await pool.execute('SELECT Mat_Khau AS password FROM NguoiDung WHERE Ma_ND = ?', [req.user.id]);
         if (!await verifyPassword(currentPassword, row?.password)) throw problem(403, 'Mật khẩu hiện tại không đúng.');
         const [result] = await pool.execute(`

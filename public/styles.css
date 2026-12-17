@@ -302,6 +302,20 @@ main { min-height: calc(100svh - 155px); padding-block: 3rem 4rem; }
 .feedback { color: var(--mint-focus); font-size: .875rem; overflow-wrap: anywhere; }
 .feedback:empty { min-height: 0; }
 .field-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .75rem; }
+.password-rules {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: .25rem .75rem;
+    margin: -.5rem 0 0;
+    padding: 0;
+    list-style: none;
+    color: var(--muted);
+    font-size: .8125rem;
+}
+.password-rules li { display: flex; align-items: baseline; gap: .375rem; }
+.password-rules .met { color: var(--mint-focus); }
+.rule-mark { flex: 0 0 1em; text-align: center; font-weight: 700; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 form label { display: grid; min-width: 0; gap: .375rem; color: var(--slate); font-size: .875rem; font-weight: 550; }
 input:not([type="radio"], [type="checkbox"]), textarea, select {
     width: 100%;

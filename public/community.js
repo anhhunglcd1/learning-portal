@@ -99,7 +99,7 @@
                     <section class="panel"><h2>Đổi mật khẩu</h2>
                         <form class="stack" data-password>
                             <label>Mật khẩu hiện tại<input name="currentPassword" type="password" autocomplete="current-password" maxlength="128" required></label>
-                            <label>Mật khẩu mới<input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+                            <label>Mật khẩu mới<input name="password" type="password" autocomplete="new-password" data-password-rules="profile-password-rules" minlength="8" maxlength="128" required></label>
                             <div><button class="button secondary" type="submit">Đổi mật khẩu</button></div>${feedback}
                         </form>
                     </section>

@@ -3,6 +3,7 @@
 const { randomBytes, randomInt, scrypt, timingSafeEqual } = require('node:crypto');
 const { promisify } = require('node:util');
 const { Router } = require('express');
+const passwordPolicy = require('../public/password-policy');
 
 const deriveKey = promisify(scrypt);
 const roleCodes = { admin: '01', teacher: '02', student: '03' };
@@ -30,6 +31,12 @@ function validateEmail(value) {
     return email;
 }
 
+function validateNewPassword(password) {
+    if (!Object.values(passwordPolicy.check(password)).every(Boolean)) {
+        throw accountError(400, passwordPolicy.message);
+    }
+}
+
 function validateAccount({ firstName, lastName, email, password }) {
     firstName = text(firstName);
     lastName = text(lastName);
@@ -38,9 +45,7 @@ function validateAccount({ firstName, lastName, email, password }) {
         throw accountError(400, 'Nhập tên (tối đa 40 ký tự) và họ (tối đa 20 ký tự).');
     }
     email = validateEmail(email);
-    if (typeof password !== 'string' || password.length < 8 || password.length > 128) {
-        throw accountError(400, 'Mật khẩu phải có từ 8 đến 128 ký tự.');
-    }
+    validateNewPassword(password);
 
     return { firstName, lastName, email, password };
 }
@@ -220,4 +225,4 @@ function createAuth(pool) {
     return { router, requireUser, optionalUser, startSession, clearUserSessions };
 }
 
-module.exports = { createAuth, insertUser, validateAccount, validateEmail, hashPassword, verifyPassword };
+module.exports = { createAuth, insertUser, validateAccount, validateEmail, validateNewPassword, hashPassword, verifyPassword };
