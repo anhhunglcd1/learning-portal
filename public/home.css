@@ -239,32 +239,10 @@
     padding: 24px;
 }
 
-.card-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    gap: 8px;
-    margin-bottom: 6px;
-}
-
 .card-symbol {
     width: 35px;
     height: 35px;
-}
-
-.class-fee {
-    padding: 3px 8px;
-    border-radius: var(--radius-pill);
-    background: var(--surface);
-    color: var(--ink);
-    font-size: 12px;
-    font-weight: 600;
-}
-
-.class-fee.is-free {
-    background: #e5f8f2;
-    color: #145548;
+    margin-bottom: 6px;
 }
 
 .card-arrow {

@@ -8,15 +8,12 @@ const createClasses = require('./routes/classes');
 const createExams = require('./routes/exams');
 const createAccountServices = require('./routes/account-services');
 const createCommunity = require('./routes/community');
-const { createWallet } = require('./routes/wallet');
-const createMomo = require('./routes/momo');
 
 const app = express();
 const port = Number(process.env.PORT || 3000);
 const host = process.env.HOST || '127.0.0.1';
 const auth = createAuth(pool);
 const sendEmail = createEmailSender();
-const momo = createMomo(pool, auth);
 
 app.disable('x-powered-by');
 app.use((req, res, next) => {
@@ -29,15 +26,7 @@ app.use((req, res, next) => {
 });
 const parseJson = express.json({ limit: '128kb' });
 const parseDiscussion = express.json({ limit: '6mb' });
-const parseMomo = express.json({
-    limit: '128kb',
-    reviver(key, value, context) {
-        return key === 'transId' && typeof value === 'number' && !Number.isSafeInteger(value)
-            ? context?.source ?? value : value;
-    }
-});
 app.use((req, res, next) => {
-    if (req.method === 'POST' && /^\/api\/payments\/momo\/ipn\/?$/i.test(req.path)) return parseMomo(req, res, next);
     const upload = req.method === 'POST' && /^\/api\/classes\/[^/]+\/posts(?:\/[^/]+\/comments)?\/?$/i.test(req.path);
     return (upload ? parseDiscussion : parseJson)(req, res, next);
 });
@@ -52,10 +41,6 @@ app.get('/health', async (req, res) => {
     }
 });
 
-app.get('/payment-return', (req, res) => {
-    res.set('Referrer-Policy', 'no-referrer').redirect('/#wallet');
-});
-
 app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !req.is('application/json')) {
@@ -63,7 +48,7 @@ app.use('/api', (req, res, next) => {
     }
     next();
 }, auth.router, createRegistration(pool, auth, sendEmail), createAccountServices(pool, auth, sendEmail),
-createCommunity(pool, auth), createClasses(pool, auth), createExams(pool, auth), createWallet(pool, auth, momo.mode), momo.router);
+createCommunity(pool, auth), createClasses(pool, auth), createExams(pool, auth));
 app.use('/api', (req, res) => {
     res.status(404).json({ error: 'Không tìm thấy đường dẫn.' });
 });

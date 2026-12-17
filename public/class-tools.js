@@ -7,8 +7,6 @@
         return `
             <label>Đường dẫn riêng <input name="alias" maxlength="20" pattern="[a-zA-Z0-9][a-zA-Z0-9\\-]*"
                 placeholder="vi-du-lop-toan" value="${escapeHtml(item?.alias)}"></label>
-            <label>Học phí (₫) <input name="price" type="number" min="0" max="9999999999999.99" step="0.01"
-                value="${escapeHtml(Number(item?.price || 0))}" required></label>
             <label>Chủ đề <input name="tags" maxlength="248" placeholder="Ví dụ Toán, Đại số"
                 value="${escapeHtml(item?.tags?.join(', '))}" aria-describedby="tag-help">
                 <span class="meta" id="tag-help">Tối đa 8 chủ đề, phân cách bằng dấu phẩy.</span>
@@ -18,7 +16,6 @@
     function classData(formData) {
         return {
             alias: formData.get('alias')?.trim() || null,
-            price: formData.get('price') || '0',
             tags: String(formData.get('tags') || '').split(',').map(tag => tag.trim()).filter(Boolean)
         };
     }

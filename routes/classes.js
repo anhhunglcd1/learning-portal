@@ -6,7 +6,7 @@ const { parseAttachments, readAttachments, persistAttachments } = require('./cla
 
 const classSelect = `
     SELECT c.Ma_Lop AS id, c.Ten_Lop AS title, c.Bi_Danh AS alias,
-           c.Mo_Ta AS description, c.Gia_Tien AS price, c.Ngay_Tao AS createdAt,
+           c.Mo_Ta AS description, c.Ngay_Tao AS createdAt,
            c.Ma_ND AS ownerId, c.Trang_Thai AS active,
            CONCAT_WS(' ', NULLIF(teacher.Ho_Lot, ''), teacher.Ten) AS teacher,
            membership.Ma_ND IS NOT NULL AS enrolled,
@@ -51,13 +51,6 @@ function classMetadata(input) {
             fail(400, 'Đường dẫn lớp chỉ dùng chữ cái, chữ số và dấu gạch ngang.')
         }
     }
-    if (Object.hasOwn(input, 'price')) {
-        const price = typeof input.price === 'number' ? String(input.price) : input.price
-        if (typeof price !== 'string' || !/^\d{1,13}(\.\d{1,2})?$/.test(price.trim())) {
-            fail(400, 'Học phí phải là số không âm, tối đa hai chữ số thập phân.')
-        }
-        metadata.price = price.trim()
-    }
     if (Object.hasOwn(input, 'tags')) {
         if (!Array.isArray(input.tags) || input.tags.length > 8) {
             fail(400, 'Mỗi lớp có thể chọn tối đa 8 chủ đề.')
@@ -91,7 +84,7 @@ function formatClass(row, user) {
         alias: row.alias,
         description: row.description,
         teacher: row.teacher || null,
-        price: row.price,
+        price: '0.00', // Open tabs with the previous frontend use this to select free enrollment.
         createdAt: row.createdAt,
         memberCount: Number(row.memberCount),
         tags: [...new Set(tags ?? [])],
@@ -249,13 +242,13 @@ module.exports = function createClasses(pool, { requireUser, optionalUser }) {
 
         const title = cleanText(req.body?.title, 'Tên lớp', 40)
         const description = cleanText(req.body?.description, 'Mô tả', 300, true)
-        const { alias, price, tags } = classMetadata(req.body)
+        const { alias, tags } = classMetadata(req.body)
         const id = randomBytes(6).toString('hex').slice(0, 11)
         const save = async (connection) => {
             await connection.execute(
                 `INSERT INTO LopHoc (Ma_Lop, Ma_ND, Ngay_Tao, Ten_Lop, Gia_Tien, Mo_Ta, Trang_Thai, Bi_Danh)
-                 VALUES (?, ?, UTC_TIMESTAMP(6), ?, ?, ?, 1, ?)`,
-                [id, req.user.id, title, price || '0', description, alias ?? null]
+                 VALUES (?, ?, UTC_TIMESTAMP(6), ?, 0, ?, 1, ?)`,
+                [id, req.user.id, title, description, alias ?? null]
             )
             if (tags?.length) await saveTags(connection, id, tags)
         }
@@ -276,8 +269,8 @@ module.exports = function createClasses(pool, { requireUser, optionalUser }) {
 
         const updatesTitle = Object.hasOwn(req.body ?? {}, 'title')
         const updatesDescription = Object.hasOwn(req.body ?? {}, 'description')
-        const { alias, price, tags } = classMetadata(req.body ?? {})
-        if (!updatesTitle && !updatesDescription && alias === undefined && price === undefined && !tags) {
+        const { alias, tags } = classMetadata(req.body ?? {})
+        if (!updatesTitle && !updatesDescription && alias === undefined && !tags) {
             fail(400, 'Vui lòng nhập thông tin cần sửa.')
         }
 
@@ -288,11 +281,10 @@ module.exports = function createClasses(pool, { requireUser, optionalUser }) {
                 `UPDATE LopHoc
                  SET Ten_Lop = COALESCE(?, Ten_Lop),
                      Mo_Ta = CASE WHEN ? THEN ? ELSE Mo_Ta END,
-                     Bi_Danh = CASE WHEN ? THEN ? ELSE Bi_Danh END,
-                     Gia_Tien = COALESCE(?, Gia_Tien)
+                     Bi_Danh = CASE WHEN ? THEN ? ELSE Bi_Danh END
                  WHERE Ma_Lop = ? AND (? = 1 OR (Trang_Thai = 1 AND Ma_ND = ?))`,
                 [title, Number(updatesDescription), description, Number(alias !== undefined), alias ?? null,
-                    price ?? null, room.id, Number(isAdmin), req.user.id]
+                    room.id, Number(isAdmin), req.user.id]
             )
             if (!result.affectedRows) fail(409, 'Lớp đã thay đổi. Vui lòng tải lại trang.')
             if (tags) await saveTags(connection, room.id, tags)
@@ -312,17 +304,13 @@ module.exports = function createClasses(pool, { requireUser, optionalUser }) {
 
         const room = await getClass(req.params.id, req.user)
         if (room.enrolled) return res.json({ joined: true })
-        if (Number(room.price) > 0) {
-            const { purchaseClass } = require('./wallet')
-            await purchaseClass(pool, room.id, req.user.id, req.body?.price)
-            return res.json({ joined: true })
-        }
-
         try {
             const [result] = await pool.execute(
                 `INSERT INTO HocSinhThuocLop (Ma_ND, Ma_Lop, Ngay_Tham_Gia)
-                 SELECT ?, c.Ma_Lop, UTC_TIMESTAMP(6)
-                 FROM LopHoc c WHERE c.Ma_Lop = ? AND c.Trang_Thai = 1 AND c.Gia_Tien = 0`,
+                 SELECT student.Ma_ND, c.Ma_Lop, UTC_TIMESTAMP(6)
+                 FROM LopHoc c
+                 JOIN NguoiDung student ON student.Ma_ND = ? AND student.Ma_Loai = '03' AND student.Trang_Thai = 1
+                 WHERE c.Ma_Lop = ? AND c.Trang_Thai = 1`,
                 [req.user.id, room.id]
             )
             if (!result.affectedRows) fail(409, 'Lớp đã thay đổi. Vui lòng tải lại trang.')

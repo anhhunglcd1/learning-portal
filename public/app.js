@@ -6,7 +6,6 @@ const account = document.querySelector('#account');
 const dialog = document.querySelector('#dialog');
 const dialogContent = document.querySelector('#dialog-content');
 const roles = { student: 'Học sinh', teacher: 'Giáo viên', admin: 'Quản trị viên' };
-const money = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 2 });
 const date = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
 let user = null;
 let hasInitialized = false;
@@ -93,7 +92,6 @@ function renderHeader() {
         <a href="#lop-cua-toi"${active('lop-cua-toi')}>Lớp của tôi</a>
         ${user ? `<a href="#messages"${active('messages')}>Tin nhắn<span data-unread="messages"></span></a>
             <a href="#notifications"${active('notifications')}>Thông báo<span data-unread="notifications"></span></a>
-            <a href="#wallet"${active('wallet')}>Ví học tập</a>
             <a class="menu-profile" href="#profile"${active('profile')}>Hồ sơ</a>` : ''}
         ${user?.role === 'admin' ? `<a href="#quan-tri"${active('quan-tri')}>Quản trị</a>` : ''}`;
     account.innerHTML = user
@@ -287,13 +285,10 @@ function showAuth(mode = 'login') {
 
 function classCard(item) {
     const title = escapeHtml(item.title);
-    const free = Number(item.price) === 0;
-    const fee = free ? 'Miễn phí' : money.format(Number(item.price));
     const tags = (item.tags || []).slice(0, 3);
     return `<article class="class-card">
         <div class="card-copy">
-            <div class="card-top"><span class="card-symbol" aria-hidden="true"></span>
-                <span class="class-fee${free ? ' is-free' : ''}">${escapeHtml(fee)}</span></div>
+            <span class="card-symbol" aria-hidden="true"></span>
             <h3><a href="#lop/${encodeURIComponent(item.id)}">${title} <span class="card-arrow" aria-hidden="true">↗</span></a></h3>
             <p>${escapeHtml(item.teacher || 'Giáo viên chưa cập nhật')}</p>
             ${item.description ? `<p class="card-description">${escapeHtml(item.description)}</p>` : ''}
@@ -412,18 +407,16 @@ async function renderClass(panel, id) {
     const canManage = item.owns || user?.role === 'admin';
     const canWrite = item.owns || item.joined;
     const canRead = canManage || canWrite;
-    const canJoin = Number(item.price) === 0;
     panel.innerHTML = `
         <a class="back-link" href="#kham-pha">← Khám phá lớp học</a>
         <section class="page-heading class-heading">
             <h1>${escapeHtml(item.title)}</h1>
             <p>${escapeHtml(item.description || '')}</p>
-            <p class="meta">${escapeHtml(item.teacher || 'Giáo viên chưa cập nhật')} · ${item.memberCount} học viên ·
-                ${canJoin ? 'Miễn phí' : money.format(Number(item.price))}</p>
+            <p class="meta">${escapeHtml(item.teacher || 'Giáo viên chưa cập nhật')} · ${item.memberCount} học viên</p>
             <div class="actions">
                 ${canManage ? '<button class="button secondary" type="button" data-edit>Sửa lớp</button>' : ''}
                 ${user?.role === 'student' && item.joined ? '<button class="button secondary" type="button" data-join="leave">Rời lớp</button>'
-                    : !canRead && (!user || user.role === 'student') ? `<button class="button" type="button" data-join="join">${canJoin ? 'Tham gia lớp' : 'Tham gia · ' + money.format(Number(item.price))}</button>` : ''}
+                    : !canRead && (!user || user.role === 'student') ? '<button class="button" type="button" data-join="join">Tham gia lớp</button>' : ''}
                 ${feedback}
             </div>
         </section>
@@ -458,25 +451,10 @@ async function renderClass(panel, id) {
     const join = panel.querySelector('[data-join]');
     join?.addEventListener('click', () => {
         if (!user) return showAuth();
-        const updateMembership = async () => {
-            await api(basePath + '/' + join.dataset.join, 'POST', join.dataset.join === 'join' ? { price: item.price } : {});
+        return runAction(join, async () => {
+            await api(basePath + '/' + join.dataset.join, 'POST');
             render();
-        };
-        if (canJoin) return runAction(join, updateMembership, join.parentElement.querySelector('.feedback'));
-        const paying = join.dataset.join === 'join';
-        const content = openDialog(paying ? 'Xác nhận tham gia lớp' : 'Xác nhận rời lớp', `
-            <div class="stack">
-                <p>${paying ? 'Số tiền trừ từ ví học tập là ' + money.format(Number(item.price)) + '.'
-                    : 'Bạn sẽ mất quyền truy cập lớp. Khi tham gia lại, học phí sẽ được tính theo giá hiện tại.'}</p>
-                <div class="actions"><button class="button" type="button">Xác nhận</button><a class="button secondary" href="#wallet" data-wallet-link>Mở ví</a></div>
-                ${feedback}
-            </div>`);
-        const confirm = content.querySelector('button');
-        content.querySelector('[data-wallet-link]').addEventListener('click', () => dialog.close());
-        confirm.addEventListener('click', () => runAction(confirm, async () => {
-            await updateMembership();
-            dialog.close();
-        }, content.querySelector('.feedback')));
+        }, join.parentElement.querySelector('.feedback'));
     });
     for (const form of panel.querySelectorAll('[data-post], [data-new-post]')) {
         bindForm(form, async (data) => {
@@ -514,8 +492,7 @@ async function renderAdmin(panel) {
     }
     const { teachers } = await api('/admin/teachers');
     panel.innerHTML = `<div class="page-heading"><h1>Quản trị</h1></div>
-        <div class="actions admin-links"><a class="button secondary" href="#admin/users">Người dùng</a>
-            <a class="button secondary" href="#admin-wallet">Đối soát ví</a></div>
+        <div class="actions admin-links"><a class="button secondary" href="#admin/users">Người dùng</a></div>
         <h2>Duyệt giáo viên</h2>
         ${teachers.length ? `<div class="panel">${teachers.map((teacher) => `<div class="list-row">
             <div><h3>${escapeHtml(fullName(teacher))}</h3><p class="meta">${escapeHtml(teacher.email)}</p>${feedback}</div>
@@ -548,11 +525,6 @@ async function render() {
         } else if (window.community.canRender(parts)) {
             await window.community.render(panel, parts, featureTools());
             if (page === 'profile' && (!id || id === user?.id)) addGoogleLink(panel);
-        } else if (page === 'wallet' || page === 'admin-wallet') {
-            if (!user) renderLoginPrompt(panel, 'Đăng nhập để mở ví học tập.');
-            else if (page === 'wallet') await window.walletTools.renderWallet(panel, featureTools());
-            else if (user.role === 'admin') await window.walletTools.renderAdmin(panel, featureTools());
-            else panel.innerHTML = notice('Trang này dành cho quản trị viên.', true);
         } else if (page === 'reset') {
             renderReset(panel, id);
         } else if (page === 'google') {
