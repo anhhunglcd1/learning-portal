@@ -220,6 +220,8 @@ function showAuth(mode = 'login') {
             <label>Email <input name="email" type="email" autocomplete="email" maxlength="254" required></label>
             <label>Mật khẩu <input name="password" type="password" autocomplete="${registering ? 'new-password' : 'current-password'}"
                 ${registering ? 'minlength="8"' : ''} maxlength="128" required></label>
+            ${registering ? `<label>Nhập lại mật khẩu <input name="confirm" type="password" autocomplete="new-password"
+                minlength="8" maxlength="128" required></label>` : ''}
             <button class="button" type="submit">${registering ? 'Tạo tài khoản' : 'Đăng nhập'}</button>
             ${feedback}
         </form>
@@ -232,7 +234,9 @@ function showAuth(mode = 'login') {
         button.addEventListener('click', () => showAuth(button.dataset.mode));
     });
     bindForm(content.querySelector('form'), async (data) => {
-        const result = await api(registering ? '/register' : '/login', 'POST', Object.fromEntries(data));
+        const { confirm, ...credentials } = Object.fromEntries(data);
+        if (registering && credentials.password !== confirm) throw new Error('Hai mật khẩu phải giống nhau.');
+        const result = await api(registering ? '/register' : '/login', 'POST', credentials);
         if (result.pending) {
             openDialog('Đã gửi đăng ký', '<p class="notice">Tài khoản giáo viên đang chờ quản trị viên duyệt.</p>');
             return;
