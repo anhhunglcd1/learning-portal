@@ -8,11 +8,10 @@ Yêu cầu Node.js 22.1 trở lên và MySQL 8.0.19 trở lên.
 
 1. Bật dịch vụ MySQL. Nếu máy chưa có cơ sở dữ liệu `dayhoctructuyen`, mở và chạy [sql/schema.sql](sql/schema.sql) trong MySQL Workbench. Script tạo các bảng cần thiết và ba vai trò mặc định.
 2. Mở `.env` trong thư mục dự án và điền `DB_PASSWORD` của tài khoản MySQL. Đổi `DB_USER` nếu bạn dùng tài khoản khác. Nếu chưa có `.env`, sao chép từ `.env.example`. Mặc định ứng dụng dùng `127.0.0.1:3306/dayhoctructuyen`.
-3. Cài thư viện, cập nhật schema và chạy ứng dụng trong PowerShell. Lệnh cập nhật thêm các bảng của phiên bản hiện tại vào cơ sở dữ liệu đang dùng.
+3. Cài thư viện và chạy ứng dụng trong PowerShell. Lệnh `npm.cmd start` cập nhật các bảng bổ sung trước khi mở web.
 
    ```powershell
    npm.cmd ci
-   npm.cmd run db:migrate
    npm.cmd start
    ```
 

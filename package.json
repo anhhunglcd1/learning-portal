@@ -4,7 +4,7 @@
   "description": "Cổng dạy và học trực tuyến với Express và MySQL",
   "main": "index.js",
   "scripts": {
-    "start": "node index.js",
+    "start": "npm run db:migrate && node index.js",
     "start:railway": "node --env-file=.env.railway index.js",
     "admin:create": "node scripts/create-admin.js",
     "db:migrate": "node scripts/migrate.js"

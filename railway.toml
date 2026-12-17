@@ -1,2 +1,0 @@
-[deploy]
-preDeployCommand = ["npm run db:migrate"]
