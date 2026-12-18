@@ -7,6 +7,10 @@ const { Router } = require('express');
 const { hashPassword, verifyPassword, validateNewPassword } = require('./auth');
 
 const roles = { '01': 'admin', '02': 'teacher', '03': 'student' };
+const userGroupFilters = new Map([
+    ['staff', "AND u.Ma_Loai IN ('01', '02')"],
+    ['students', "AND u.Ma_Loai = '03'"]
+]);
 const people = 'u.Ma_ND AS id, u.Ten AS firstName, u.Ho_Lot AS lastName, u.Ma_Loai AS roleCode';
 const imageName = /^[a-f0-9]{32}\.(?:png|jpg|webp)$/;
 const mediaDirectory = path.join(__dirname, '..', 'public', 'media');
@@ -376,11 +380,15 @@ function createCommunity(pool, auth) {
         const query = text(req.query.q, 'Tên cần tìm', 100);
         const offset = Number(req.query.offset ?? 0);
         if (!Number.isSafeInteger(offset) || offset < 0) throw problem(400, 'Trang tài khoản không hợp lệ.');
+        const group = req.query.group;
+        const groupFilter = group === undefined ? '' : userGroupFilters.get(group);
+        if (groupFilter === undefined) throw problem(400, 'Nhóm tài khoản không hợp lệ.');
         const [rows] = await pool.execute(`SELECT ${people}, u.Email AS email, u.Trang_Thai AS active,
             CASE WHEN p.Ma_ND IS NULL THEN NULL WHEN p.Trang_Thai = 1 THEN 'approved'
                  WHEN p.Ghi_Chu IS NOT NULL THEN 'rejected' ELSE 'pending' END AS applicationStatus,
             p.Ghi_Chu AS reason FROM NguoiDung u LEFT JOIN PheDuyet p ON p.Ma_ND = u.Ma_ND
-            WHERE ? = '' OR LOCATE(?, CONCAT_WS(' ', u.Ho_Lot, u.Ten, u.Email, u.Ma_ND)) > 0
+            WHERE (? = '' OR LOCATE(?, CONCAT_WS(' ', u.Ho_Lot, u.Ten, u.Email, u.Ma_ND)) > 0)
+            ${groupFilter}
             ORDER BY (applicationStatus = 'pending') DESC, u.Ngay_Tao DESC, u.Ma_ND LIMIT 51 OFFSET ?`, [query, query, offset]);
         res.json({ users: rows.slice(0, 50).map(toPerson), nextOffset: rows.length > 50 ? offset + 50 : null });
     });

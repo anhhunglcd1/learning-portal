@@ -320,21 +320,32 @@
             return;
         }
         panel.innerHTML = `<div class="page-heading"><h1>Quản lý tài khoản</h1></div>
-            <div class="stack"><section class="panel"><form class="stack" data-search>
+            <div class="stack">
+            <div class="actions" role="group" aria-label="Nhóm tài khoản">
+                <button class="button" type="button" data-user-group="staff" aria-pressed="true" aria-controls="account-results">Giáo viên &amp; quản trị</button>
+                <button class="button secondary" type="button" data-user-group="students" aria-pressed="false" aria-controls="account-results">Học sinh</button>
+            </div>
+            <section class="panel"><form class="stack" data-search>
                 <label>Tên, email hoặc mã người dùng <input type="search" name="q" maxlength="100"></label>
                 <div><button class="button secondary" type="submit">Tìm kiếm</button></div>${feedback}
             </form></section>
-            <section class="panel stack"><div data-users></div><div><button class="button secondary" type="button" data-next hidden>Tải thêm</button></div>${feedback}</section></div>`;
+            <section class="panel stack"><div id="account-results" data-users></div><div><button class="button secondary" type="button" data-next hidden>Tải thêm</button></div>${feedback}</section></div>`;
+        const groups = panel.querySelectorAll('[data-user-group]');
+        const search = panel.querySelector('[data-search]');
         const list = panel.querySelector('[data-users]');
         const next = panel.querySelector('[data-next]');
         const status = next.closest('section').querySelector('.feedback');
+        let group = 'staff';
         let query = '';
         let offset = 0;
         let latestLoad = 0;
         async function load(append = false) {
             const request = ++latestLoad;
             if (!append) next.hidden = true;
-            const result = await api('/admin/users?q=' + segment(query) + '&offset=' + (append ? offset : 0));
+            const params = new URLSearchParams({ group, q: query, offset: append ? offset : 0 });
+            const result = await api('/admin/users?' + params).catch(error => {
+                if (request === latestLoad && panel.isConnected) throw error;
+            });
             if (request !== latestLoad || !panel.isConnected) return;
             offset = result.nextOffset;
             next.hidden = offset == null;
@@ -354,10 +365,25 @@
                 </div>
             </div>`).join('');
             if (append) list.insertAdjacentHTML('beforeend', rows);
-            else list.innerHTML = rows || notice('Không tìm thấy tài khoản.');
+            else list.innerHTML = rows || notice('Không tìm thấy tài khoản trong nhóm này.');
         }
-        bindForm(panel.querySelector('[data-search]'), async data => {
-            query = data.get('q');
+        groups.forEach(button => button.addEventListener('click', () => {
+            const selected = button.dataset.userGroup;
+            if (selected === group) return;
+            group = selected;
+            query = search.elements.q.value.trim();
+            offset = 0;
+            groups.forEach(choice => {
+                choice.setAttribute('aria-pressed', String(choice === button));
+                choice.classList.toggle('secondary', choice !== button);
+            });
+            list.innerHTML = notice('Đang tải tài khoản…');
+            status.textContent = '';
+            status.classList.remove('error');
+            load().catch(error => { list.innerHTML = notice(error.message, true); });
+        }));
+        bindForm(search, async data => {
+            query = data.get('q').trim();
             await load();
         });
         list.addEventListener('click', event => {
