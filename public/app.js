@@ -536,13 +536,14 @@ function feedPost(post, canWrite) {
     </article>`;
 }
 
-async function renderClass(panel, id) {
+async function renderClass(panel, id, section) {
     const result = await api('/classes/' + encodeURIComponent(id));
     const item = result.class;
     const basePath = '/classes/' + encodeURIComponent(item.id);
     const canManage = item.owns || user?.role === 'admin';
     const canWrite = item.owns || item.joined;
     const canRead = canManage || canWrite;
+    const canViewVideos = canRead && item.active;
     panel.innerHTML = `
         <a class="back-link" href="#kham-pha">← Khám phá lớp học</a>
         <section class="page-heading class-heading">
@@ -559,21 +560,31 @@ async function renderClass(panel, id) {
         <div class="class-workspace">
         <aside class="class-rail" aria-label="Điều hướng trong lớp">
             <p>Trong lớp</p>
+            ${canViewVideos ? '<button type="button" data-class-jump="videos" aria-pressed="false">Video bài học</button>' : ''}
             <button type="button" data-class-jump="discussion" aria-pressed="true">Thảo luận</button>
             <button type="button" data-class-jump="exams" aria-pressed="false">Bài kiểm tra</button>
             ${item.active ? '<button type="button" data-class-jump="reviews" aria-pressed="false">Đánh giá lớp</button>' : ''}
         </aside>
         <div class="class-layout">
-            <section class="stack class-section" data-class-area="discussion" tabindex="-1">
-                <h2>Thảo luận</h2>
-                ${canWrite ? `<form class="panel stack" data-new-post>
-                    <label>Bài đăng mới <textarea name="body" maxlength="500" required></textarea></label>
-                    <div><button class="button" type="submit">Đăng bài</button></div>
-                    ${feedback}
-                </form>` : ''}
-                ${canRead ? result.posts.map((post) => feedPost(post, canWrite)).join('') || notice('Lớp chưa có bài đăng.')
-                    : notice('Tham gia lớp để xem bài đăng và bình luận.')}
-            </section>
+            <div class="stack">
+                ${canViewVideos ? `<section class="stack class-section" data-class-area="videos" tabindex="-1" aria-labelledby="class-videos-title">
+                    <div class="actions">
+                        <h2 id="class-videos-title">Video bài học</h2>
+                        ${user?.role === 'admin' ? '<button class="button secondary" type="button" data-video-add>Thêm video</button>' : ''}
+                    </div>
+                    <div class="stack" data-video-list>${notice('Đang tải video…')}</div>
+                </section>` : ''}
+                <section class="stack class-section" data-class-area="discussion" tabindex="-1">
+                    <h2>Thảo luận</h2>
+                    ${canWrite ? `<form class="panel stack" data-new-post>
+                        <label>Bài đăng mới <textarea name="body" maxlength="500" required></textarea></label>
+                        <div><button class="button" type="submit">Đăng bài</button></div>
+                        ${feedback}
+                    </form>` : ''}
+                    ${canRead ? result.posts.map((post) => feedPost(post, canWrite)).join('') || notice('Lớp chưa có bài đăng.')
+                        : notice('Tham gia lớp để xem bài đăng và bình luận.')}
+                </section>
+            </div>
             <section class="stack">
                 <div class="stack class-section" data-class-area="exams" tabindex="-1">
                     <div class="actions"><h2>Bài kiểm tra</h2>
@@ -618,7 +629,11 @@ async function renderClass(panel, id) {
             target.scrollIntoView({ block: 'start' });
         });
     }
-    if (canRead) await window.examTools.renderList(tools, panel.querySelector('[data-exam-list]'), basePath, canManage);
+    if (section === 'videos') panel.querySelector('[data-class-jump="videos"]')?.click();
+    await Promise.all([
+        canViewVideos && window.classTools.mountVideos(panel, item, tools),
+        canRead && window.examTools.renderList(tools, panel.querySelector('[data-exam-list]'), basePath, canManage)
+    ]);
 }
 
 async function renderAdmin(panel) {
@@ -652,7 +667,7 @@ async function render() {
         const { page, id, parts } = currentRoute();
         if (page === 'lop' || page === 'thi' || page === 'quan-tri') {
             panel.innerHTML = notice('Đang tải…');
-            if (page === 'lop') await renderClass(panel, id);
+            if (page === 'lop') await renderClass(panel, id, parts[2]);
             if (page === 'thi') {
                 if (!user) renderLoginPrompt(panel, 'Đăng nhập để làm bài kiểm tra.');
                 else await window.examTools.renderAttempt(featureTools(), panel, id);

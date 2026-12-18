@@ -25,6 +25,7 @@ Thêm `ADMIN_EMAIL` và `ADMIN_PASSWORD` vào `.env`. Mật khẩu cần ít nh�
 
 - **Tài khoản và cộng đồng.** Đăng ký bằng email yêu cầu mã OTP 6 số có hiệu lực 10 phút. Học sinh có thể đăng nhập sau khi xác nhận. Giáo viên chờ quản trị viên duyệt sau khi xác nhận. Có hồ sơ, đổi mật khẩu, ảnh đại diện và ảnh bìa, tin nhắn riêng và thông báo.
 - **Lớp học miễn phí.** Lọc theo chủ đề, đề xuất lớp, thảo luận, bình luận, ghim bài, cảm xúc, đánh giá, báo cáo và thống kê hoạt động. Thành viên có thể đính kèm PDF, PNG hoặc JPEG, tối đa 3 tệp và tổng dung lượng 4 MiB mỗi lượt gửi.
+- **Video bài học.** Quản trị viên mở một lớp để thêm hoặc gỡ video YouTube. Giáo viên phụ trách và học viên đã tham gia có thể xem video trong lớp.
 - **Kiểm tra.** Lịch mở và đóng, mật khẩu phòng, số lần thi, tự lưu bài, tự chấm, xem lại kết quả và quản lý quyền dự thi.
 - **Quản trị.** Duyệt giáo viên, khóa hoặc mở tài khoản và lớp, xử lý báo cáo.
 

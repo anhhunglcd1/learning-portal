@@ -96,17 +96,18 @@
         return (button, action) => tools.runAction(button, action, status);
     }
 
-    function confirmAction(title, description, label, action, tools) {
+    function confirmAction(title, description, label, action, tools, onDone = tools.render) {
         const content = tools.openDialog(title, `
             <p>${tools.escapeHtml(description)}</p>
             <form class="stack">
                 <button class="button" type="submit">${tools.escapeHtml(label)}</button>
                 ${tools.feedback}
             </form>`);
-        tools.bindForm(content.querySelector('form'), async () => {
+        const form = content.querySelector('form');
+        tools.bindForm(form, async () => {
             await action();
-            content.closest('dialog').close();
-            tools.render();
+            if (form.isConnected) form.closest('dialog').close();
+            await onDone();
         });
     }
 
@@ -264,7 +265,7 @@
     }
 
     function mountClass(panel, item, posts, tools) {
-        const discussion = panel.querySelector('.class-layout > section:first-child');
+        const discussion = panel.querySelector('[data-class-area="discussion"]');
         const sidebar = panel.querySelector('.class-layout > section:nth-child(2)');
         const heading = panel.querySelector('.class-heading');
         const actions = heading?.querySelector('.actions');
@@ -296,6 +297,67 @@
             if (articles[index]) mountPost(articles[index], item, post, tools);
         });
         mountReviews(sidebar, item, tools);
+    }
+
+    function playVideo(video, tools) {
+        const title = tools.escapeHtml(video.title);
+        tools.openDialog(video.title, `<div class="stack">
+            <iframe class="lesson-video-player" title="${title}" referrerpolicy="strict-origin-when-cross-origin"
+                src="https://www.youtube-nocookie.com/embed/${video.youtubeId}?autoplay=1"
+                allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+            <div><a class="button secondary" href="https://www.youtube.com/watch?v=${video.youtubeId}"
+                target="_blank" rel="noopener noreferrer">Mở trên YouTube</a></div>
+        </div>`, true);
+    }
+
+    async function mountVideos(panel, item, tools) {
+        const endpoint = classPath(item) + '/videos';
+        const list = panel.querySelector('[data-video-list]');
+        const canEdit = tools.user?.role === 'admin';
+        let latestLoad = 0;
+
+        async function loadVideos() {
+            if (!list.isConnected) return;
+            const load = ++latestLoad;
+            try {
+                const { videos } = await tools.api(endpoint);
+                if (load !== latestLoad || !list.isConnected) return;
+                const validVideos = videos.filter(video => /^[A-Za-z0-9_-]{11}$/.test(video.youtubeId));
+                list.innerHTML = validVideos.length ? validVideos.map(video => `<article class="panel stack lesson-video">
+                    <h3>${tools.escapeHtml(video.title)}</h3>
+                    <div class="actions">
+                        <button class="button secondary" type="button" data-video-play>Xem video</button>
+                        ${canEdit ? '<button class="button text" type="button" data-video-remove>Xóa video</button>' : ''}
+                    </div>
+                </article>`).join('') : tools.notice('Lớp chưa có video bài học.');
+                list.querySelectorAll('.lesson-video').forEach((card, index) => {
+                    const video = validVideos[index];
+                    card.querySelector('[data-video-play]').addEventListener('click', () => playVideo(video, tools));
+                    card.querySelector('[data-video-remove]')?.addEventListener('click', () => confirmAction(
+                        'Xóa video bài học', `Bạn muốn xóa “${video.title}” khỏi lớp này?`, 'Xóa video',
+                        () => tools.api(endpoint + '/' + encodeURIComponent(video.id), 'DELETE'), tools, loadVideos
+                    ));
+                });
+            } catch (error) {
+                if (load === latestLoad && list.isConnected) list.innerHTML = tools.notice(error.message, true);
+            }
+        }
+
+        panel.querySelector('[data-video-add]')?.addEventListener('click', () => {
+            const content = tools.openDialog('Thêm video bài học', `<form class="stack" data-video-form>
+                <label>Tiêu đề <input name="title" maxlength="120" required></label>
+                <label>Liên kết YouTube <input name="url" type="url" maxlength="2048" required></label>
+                <button class="button" type="submit">Lưu video</button>
+                ${tools.feedback}
+            </form>`);
+            const form = content.querySelector('form');
+            tools.bindForm(form, async fields => {
+                await tools.api(endpoint, 'POST', { title: fields.get('title'), url: fields.get('url') });
+                if (form.isConnected) form.closest('dialog').close();
+                await loadVideos();
+            });
+        });
+        await loadVideos();
     }
 
     function resolveReport(report, tools) {
@@ -340,7 +402,10 @@
                         <p class="meta">${tools.escapeHtml(item.teacher)} · ${item.active ? 'Đang mở' : 'Đã khóa'}</p>
                         ${tools.feedback}
                     </div>
-                    <button class="button secondary" type="button">${item.active ? 'Khóa lớp' : 'Mở lớp'}</button>
+                    <div class="actions">
+                        ${item.active ? `<a class="button secondary" href="#lop/${encodeURIComponent(item.id)}/videos">Video bài học</a>` : ''}
+                        <button class="button secondary" type="button">${item.active ? 'Khóa lớp' : 'Mở lớp'}</button>
+                    </div>
                 </div>`).join('')}</div>` : tools.notice('Không tìm thấy lớp học.');
             listing.querySelectorAll('.list-row').forEach((row, index) => {
                 const item = classes[index];
@@ -377,5 +442,5 @@
         ]);
     }
 
-    window.classTools = { classFields, classData, attachmentData, mountCatalog, mountClass, mountAdmin };
+    window.classTools = { classFields, classData, attachmentData, mountCatalog, mountClass, mountVideos, mountAdmin };
 })();

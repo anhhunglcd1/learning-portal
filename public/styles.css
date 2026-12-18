@@ -279,6 +279,16 @@ main { min-height: calc(100svh - 155px); padding-block: 3rem 4rem; }
 .panel .comment { margin-top: .625rem; padding: .5rem 0 .125rem .875rem; border-left: 2px solid var(--line); }
 .panel .comment p { margin-top: .25rem; }
 .panel form, .panel > .meta + .actions { margin-top: .875rem; }
+.lesson-video h3 { overflow-wrap: anywhere; }
+.lesson-video-player {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    min-height: 200px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: var(--charcoal);
+}
 .list-row { display: flex; align-items: center; justify-content: space-between; gap: .875rem; }
 .list-row > * { min-width: 0; }
 .list-row > .button, .list-row > .pill { flex-shrink: 0; }

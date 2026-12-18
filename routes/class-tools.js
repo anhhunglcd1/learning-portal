@@ -1,11 +1,14 @@
 const { randomBytes } = require('node:crypto')
 const { readAttachments, removeAttachments, sendAttachment } = require('./class-attachments')
+const registerClassVideos = require('./class-videos')
 
 module.exports = function registerClassTools(router, pool, { requireUser, getClass, inTransaction, cleanText, fail }) {
     function requireAdmin(req, res, next) {
         if (req.user.role !== 'admin') fail(403, 'Bạn cần có quyền quản trị.')
         next()
     }
+
+    registerClassVideos(router, pool, { requireUser, requireAdmin, getClass, cleanText, fail })
 
     function manages(room, user) {
         return room.ownerId === user.id || user.role === 'admin'

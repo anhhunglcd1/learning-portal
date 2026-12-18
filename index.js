@@ -18,7 +18,7 @@ const sendEmail = createEmailSender();
 app.disable('x-powered-by');
 app.use((req, res, next) => {
     res.set({
-        'Content-Security-Policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+        'Content-Security-Policy': "default-src 'self'; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
         'X-Content-Type-Options': 'nosniff',
         'Referrer-Policy': 'same-origin'
     });

@@ -50,3 +50,14 @@ CREATE TABLE IF NOT EXISTS WalletOperation (
     PRIMARY KEY (Ma_ND, RequestId),
     FOREIGN KEY (Ma_ND) REFERENCES NguoiDung (Ma_ND)
 ) ENGINE = InnoDB;
+
+CREATE TABLE IF NOT EXISTS ClassVideo (
+    Id CHAR(16) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+    Ma_Lop CHAR(11) NOT NULL,
+    Title VARCHAR(120) NOT NULL,
+    YouTubeId CHAR(11) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    CreatedAt DATETIME(6) NOT NULL,
+    UNIQUE KEY uq_class_video_youtube (Ma_Lop, YouTubeId),
+    KEY idx_class_video_created (Ma_Lop, CreatedAt, Id),
+    FOREIGN KEY (Ma_Lop) REFERENCES LopHoc (Ma_Lop) ON DELETE CASCADE
+) ENGINE = InnoDB;
