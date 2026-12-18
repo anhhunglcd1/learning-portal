@@ -330,8 +330,12 @@
         const status = next.closest('section').querySelector('.feedback');
         let query = '';
         let offset = 0;
+        let latestLoad = 0;
         async function load(append = false) {
+            const request = ++latestLoad;
+            if (!append) next.hidden = true;
             const result = await api('/admin/users?q=' + segment(query) + '&offset=' + (append ? offset : 0));
+            if (request !== latestLoad || !panel.isConnected) return;
             offset = result.nextOffset;
             next.hidden = offset == null;
             const rows = result.users.map(person => `<div class="list-row" data-user="${esc(person.id)}">
@@ -341,6 +345,10 @@
                 <div class="actions">
                     ${person.applicationStatus === 'pending' ? `<button class="button" type="button" data-approve>Phê duyệt</button>
                         <button class="button secondary" type="button" data-reject>Từ chối</button>` : ''}
+                    ${person.role === 'student' ? `<button class="button secondary" type="button" data-change-role="teacher"
+                        aria-label="Chuyển thành giáo viên: ${esc(name(person))}">Chuyển thành giáo viên</button>` : ''}
+                    ${person.role === 'teacher' ? `<button class="button secondary" type="button" data-change-role="student"
+                        aria-label="Chuyển thành học sinh: ${esc(name(person))}">Chuyển thành học sinh</button>` : ''}
                     ${person.role !== 'admin' && (person.role !== 'teacher' || person.active || !['pending', 'rejected'].includes(person.applicationStatus)) ?
                         `<button class="button secondary" type="button" data-active="${!person.active}">${person.active ? 'Khóa' : 'Mở khóa'}</button>` : ''}
                 </div>
@@ -355,7 +363,39 @@
         list.addEventListener('click', event => {
             const button = event.target.closest('button');
             if (!button) return;
-            const endpoint = '/admin/users/' + segment(button.closest('[data-user]').dataset.user);
+            const row = button.closest('[data-user]');
+            const endpoint = '/admin/users/' + segment(row.dataset.user);
+            const role = button.dataset.changeRole;
+            if (role) {
+                const title = button.textContent;
+                const content = openDialog(title, `<form class="stack" data-role-form>
+                    <p>Chuyển tài khoản <strong>${esc(row.querySelector('h3').textContent)}</strong> sang vai trò
+                        <strong>${esc(labels[role])}</strong>?</p>
+                    ${role === 'student' ? '<p>Nếu tài khoản đang phụ trách lớp, các lớp đó sẽ chuyển sang cho bạn quản lý, kể cả lớp đã khóa.</p>' : ''}
+                    <p>Tài khoản sẽ cần đăng nhập lại sau khi đổi vai trò.</p>
+                    <div class="actions">
+                        <button class="button" type="submit">${esc(title)}</button>
+                        <button class="button secondary" type="button" data-role-cancel autofocus>Hủy</button>
+                    </div>${feedback}</form>`);
+                const form = content.querySelector('[data-role-form]');
+                form.querySelector('[data-role-cancel]').addEventListener('click', () => form.closest('dialog').close());
+                bindForm(form, async () => {
+                    const body = role === 'student' ? { role, transferClasses: true } : { role };
+                    const { transferredClasses } = await api(endpoint + '/role', 'PUT', body);
+                    if (form.isConnected) form.closest('dialog').close();
+                    if (!panel.isConnected) return;
+                    status.classList.remove('error');
+                    status.textContent = `Đã chuyển vai trò thành ${labels[role].toLowerCase()}.`
+                        + (transferredClasses > 0 ? ` Đã chuyển ${transferredClasses} lớp sang cho bạn quản lý.` : '');
+                    try {
+                        await load();
+                    } catch (error) {
+                        status.textContent += ' ' + error.message;
+                        status.classList.add('error');
+                    }
+                });
+                return;
+            }
             if (button.hasAttribute('data-reject')) {
                 const dialog = openDialog('Từ chối yêu cầu giáo viên', `<form class="stack">
                     <label>Lý do từ chối<textarea name="reason" maxlength="200" required></textarea></label>

@@ -400,6 +400,51 @@ function createCommunity(pool, auth) {
         res.json({ active });
     });
 
+    router.put('/admin/users/:id/role', requireUser, requireAdmin, async (req, res) => {
+        const id = validUserId(req.params.id);
+        const { role, transferClasses = false } = req.body ?? {};
+        if (!['student', 'teacher'].includes(role) || typeof transferClasses !== 'boolean') {
+            throw problem(400, 'Chọn vai trò học sinh hoặc giáo viên hợp lệ.');
+        }
+        const roleCode = role === 'teacher' ? '02' : '03';
+
+        const result = await transaction(pool, async connection => {
+            const [[person]] = await connection.execute(
+                'SELECT Ma_ND AS id, Ma_Loai AS roleCode FROM NguoiDung WHERE Ma_ND = ? FOR UPDATE', [id]);
+            if (!person) throw problem(404, 'Không tìm thấy tài khoản.');
+            if (!['02', '03'].includes(person.roleCode) || person.id === req.user.id) {
+                throw problem(403, 'Chỉ đổi được vai trò của tài khoản học sinh hoặc giáo viên.');
+            }
+            if (person.roleCode === roleCode) return { changed: false, transferredClasses: 0 };
+
+            let transferredClasses = 0;
+            if (role === 'student') {
+                if (transferClasses) {
+                    const [moved] = await connection.execute('UPDATE LopHoc SET Ma_ND = ? WHERE Ma_ND = ?',
+                        [req.user.id, person.id]);
+                    transferredClasses = moved.affectedRows;
+                } else {
+                    const [[owned]] = await connection.execute('SELECT Ma_Lop FROM LopHoc WHERE Ma_ND = ? LIMIT 1 FOR UPDATE',
+                        [person.id]);
+                    if (owned) throw problem(409, 'Giáo viên đang phụ trách lớp. Hãy xác nhận chuyển các lớp cho quản trị viên trước khi đổi vai trò.');
+                }
+                await connection.execute('DELETE FROM PheDuyet WHERE Ma_ND = ?', [person.id]);
+            } else {
+                await connection.execute(`
+                    INSERT INTO PheDuyet (Ma_ND, Ngay_Dang_Ky, Trang_Thai, Ghi_Chu)
+                    VALUES (?, UTC_TIMESTAMP(6), 1, NULL)
+                    ON DUPLICATE KEY UPDATE Trang_Thai = 1, Ghi_Chu = NULL
+                `, [person.id]);
+            }
+
+            await connection.execute('UPDATE NguoiDung SET Ma_Loai = ? WHERE Ma_ND = ?', [roleCode, person.id]);
+            return { changed: true, transferredClasses, id: person.id };
+        });
+
+        if (result.changed) auth.clearUserSessions(result.id);
+        res.json({ role, transferredClasses: result.transferredClasses });
+    });
+
     router.post('/admin/users/:id/teacher-application', requireUser, requireAdmin, async (req, res) => {
         const id = validUserId(req.params.id);
         const { approve, reason: inputReason } = req.body ?? {};

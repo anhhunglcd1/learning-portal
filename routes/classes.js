@@ -258,19 +258,24 @@ module.exports = function createClasses(pool, { requireUser, optionalUser }) {
         if (teacherId && req.user.role !== 'admin') fail(403, 'Chỉ quản trị viên được phân công giáo viên.')
         const id = randomBytes(6).toString('hex').slice(0, 11)
         const save = async (connection) => {
-            const [result] = await connection.execute(
-                `INSERT INTO LopHoc (Ma_Lop, Ma_ND, Ngay_Tao, Ten_Lop, Gia_Tien, Mo_Ta, Trang_Thai, Bi_Danh)
-                 SELECT ?, Ma_ND, UTC_TIMESTAMP(6), ?, 0, ?, 1, ?
-                 FROM NguoiDung
-                 WHERE Ma_ND = ? AND (? = 0 OR (Ma_Loai = '02' AND Trang_Thai = 1))`,
-                [id, title, description, alias ?? null, teacherId ?? req.user.id, Number(Boolean(teacherId))]
+            const ownerRoleCode = teacherId || req.user.role === 'teacher' ? '02' : '01'
+            const [[owner]] = await connection.execute(
+                'SELECT Ma_ND AS id FROM NguoiDung WHERE Ma_ND = ? AND Ma_Loai = ? AND Trang_Thai = 1 FOR SHARE',
+                [teacherId ?? req.user.id, ownerRoleCode]
             )
-            if (!result.affectedRows) fail(400, 'Hãy chọn một giáo viên đang hoạt động.')
+            if (!owner) {
+                if (teacherId) fail(400, 'Hãy chọn một giáo viên đang hoạt động.')
+                fail(403, 'Tài khoản không còn quyền tạo lớp.')
+            }
+            await connection.execute(
+                `INSERT INTO LopHoc (Ma_Lop, Ma_ND, Ngay_Tao, Ten_Lop, Gia_Tien, Mo_Ta, Trang_Thai, Bi_Danh)
+                 VALUES (?, ?, UTC_TIMESTAMP(6), ?, 0, ?, 1, ?)`,
+                [id, owner.id, title, description, alias ?? null]
+            )
             if (tags?.length) await saveTags(connection, id, tags)
         }
         try {
-            if (tags?.length) await inTransaction(pool, save)
-            else await save(pool)
+            await inTransaction(pool, save)
         } catch (error) {
             if (error.code === 'ER_DUP_ENTRY') fail(409, 'Đường dẫn lớp hoặc chủ đề đã tồn tại. Vui lòng thử lại.')
             throw error

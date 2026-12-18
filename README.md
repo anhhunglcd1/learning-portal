@@ -28,7 +28,7 @@ Thêm `ADMIN_EMAIL` và `ADMIN_PASSWORD` vào `.env`. Mật khẩu cần ít nh�
 - **Chương học.** Quản trị viên có thể chọn một giáo viên đang hoạt động khi tạo lớp. Quản trị viên và giáo viên phụ trách tạo chương, thêm tài liệu PDF tối đa 4 MiB mỗi tệp hoặc liên kết YouTube. Học viên đã tham gia lớp có thể tải PDF và xem video.
 - **Video bài học.** Quản trị viên mở một lớp để thêm hoặc gỡ video YouTube. Giáo viên phụ trách và học viên đã tham gia có thể xem video trong lớp.
 - **Kiểm tra.** Lịch mở và đóng, mật khẩu phòng, số lần thi, tự lưu bài, tự chấm, xem lại kết quả và quản lý quyền dự thi.
-- **Quản trị.** Duyệt giáo viên, khóa hoặc mở tài khoản và lớp, xử lý báo cáo.
+- **Quản trị.** Duyệt giáo viên, đổi vai trò giữa học sinh và giáo viên, khóa hoặc mở tài khoản và lớp, xử lý báo cáo. Khi chuyển giáo viên thành học sinh, các lớp họ phụ trách được giao cho quản trị viên xác nhận thay đổi.
 
 Phiên đăng nhập được giữ trong bộ nhớ của tiến trình Express. Tin nhắn và thông báo tự cập nhật khi trang tương ứng đang mở.
 
