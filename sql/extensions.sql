@@ -61,3 +61,30 @@ CREATE TABLE IF NOT EXISTS ClassVideo (
     KEY idx_class_video_created (Ma_Lop, CreatedAt, Id),
     FOREIGN KEY (Ma_Lop) REFERENCES LopHoc (Ma_Lop) ON DELETE CASCADE
 ) ENGINE = InnoDB;
+
+CREATE TABLE IF NOT EXISTS ClassChapter (
+    Id CHAR(16) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+    Ma_Lop CHAR(11) NOT NULL,
+    Title VARCHAR(120) NOT NULL,
+    CreatedAt DATETIME(6) NOT NULL,
+    KEY idx_class_chapter_created (Ma_Lop, CreatedAt, Id),
+    FOREIGN KEY (Ma_Lop) REFERENCES LopHoc (Ma_Lop) ON DELETE CASCADE
+) ENGINE = InnoDB;
+
+CREATE TABLE IF NOT EXISTS ChapterMaterial (
+    Id CHAR(16) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+    ChapterId CHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    Title VARCHAR(120) NOT NULL,
+    MaterialType ENUM('pdf', 'video') NOT NULL,
+    YouTubeId CHAR(11) CHARACTER SET ascii COLLATE ascii_bin,
+    FileName VARCHAR(90),
+    FileContent MEDIUMBLOB,
+    CreatedAt DATETIME(6) NOT NULL,
+    UNIQUE KEY uq_chapter_material_youtube (ChapterId, YouTubeId),
+    KEY idx_chapter_material_created (ChapterId, CreatedAt, Id),
+    FOREIGN KEY (ChapterId) REFERENCES ClassChapter (Id) ON DELETE CASCADE,
+    CHECK (
+        (MaterialType = 'pdf' AND FileName IS NOT NULL AND FileContent IS NOT NULL AND YouTubeId IS NULL)
+        OR (MaterialType = 'video' AND YouTubeId IS NOT NULL AND FileName IS NULL AND FileContent IS NULL)
+    )
+) ENGINE = InnoDB;

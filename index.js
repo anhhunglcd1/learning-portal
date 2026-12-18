@@ -25,10 +25,10 @@ app.use((req, res, next) => {
     next();
 });
 const parseJson = express.json({ limit: '128kb' });
-const parseDiscussion = express.json({ limit: '6mb' });
+const parseClassUpload = express.json({ limit: '6mb' });
 app.use((req, res, next) => {
-    const upload = req.method === 'POST' && /^\/api\/classes\/[^/]+\/posts(?:\/[^/]+\/comments)?\/?$/i.test(req.path);
-    return (upload ? parseDiscussion : parseJson)(req, res, next);
+    const upload = req.method === 'POST' && /^\/api\/classes\/[^/]+\/(?:posts(?:\/[^/]+\/comments)?|chapters\/[^/]+\/materials)\/?$/i.test(req.path);
+    return (upload ? parseClassUpload : parseJson)(req, res, next);
 });
 
 app.get('/health', async (req, res) => {

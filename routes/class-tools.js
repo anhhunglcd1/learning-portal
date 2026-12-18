@@ -1,5 +1,6 @@
 const { randomBytes } = require('node:crypto')
 const { readAttachments, removeAttachments, sendAttachment } = require('./class-attachments')
+const registerClassChapters = require('./class-chapters')
 const registerClassVideos = require('./class-videos')
 
 module.exports = function registerClassTools(router, pool, { requireUser, getClass, inTransaction, cleanText, fail }) {
@@ -8,6 +9,7 @@ module.exports = function registerClassTools(router, pool, { requireUser, getCla
         next()
     }
 
+    registerClassChapters(router, pool, { requireUser, getClass, inTransaction, cleanText, fail })
     registerClassVideos(router, pool, { requireUser, requireAdmin, getClass, cleanText, fail })
 
     function manages(room, user) {

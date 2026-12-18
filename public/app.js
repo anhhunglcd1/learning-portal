@@ -435,15 +435,38 @@ function classCard(item) {
 }
 
 function showClassForm(item) {
+    const canAssignTeacher = !item && user?.role === 'admin';
     const content = openDialog(item ? 'Chỉnh sửa lớp học' : 'Tạo lớp học', `
         <form class="stack">
             <label>Tên lớp <input name="title" maxlength="40" value="${escapeHtml(item?.title)}" required></label>
             <label>Mô tả <textarea name="description" maxlength="300">${escapeHtml(item?.description)}</textarea></label>
+            ${canAssignTeacher ? `<label>Giáo viên phụ trách <select name="teacherId" disabled>
+                <option value="">Đang tải danh sách giáo viên…</option>
+            </select></label>` : ''}
             ${window.classTools.classFields(item, featureTools())}
             <button class="button" type="submit">Lưu lớp học</button>
             ${feedback}
         </form>`);
-    bindForm(content.querySelector('form'), async (data) => {
+    const form = content.querySelector('form');
+    if (canAssignTeacher) {
+        const select = form.elements.teacherId;
+        const submit = form.querySelector('[type="submit"]');
+        const status = form.querySelector('.feedback');
+        submit.disabled = true;
+        api('/admin/class-teachers').then(({ teachers }) => {
+            select.replaceChildren(new Option('Quản trị viên phụ trách', ''));
+            teachers.forEach(teacher => select.add(new Option(`${teacher.name} · ${teacher.email}`, teacher.id)));
+            select.disabled = false;
+            if (!teachers.length) status.textContent = 'Chưa có giáo viên đang hoạt động để phân công.';
+        }).catch((error) => {
+            select.replaceChildren(new Option('Quản trị viên phụ trách', ''));
+            status.textContent = error.message;
+            status.classList.add('error');
+        }).finally(() => {
+            submit.disabled = false;
+        });
+    }
+    bindForm(form, async (data) => {
         const result = await api(item ? '/classes/' + encodeURIComponent(item.id) : '/classes',
             item ? 'PATCH' : 'POST', { ...Object.fromEntries(data), ...window.classTools.classData(data) });
         dialog.close();
@@ -544,6 +567,8 @@ async function renderClass(panel, id, section) {
     const canWrite = item.owns || item.joined;
     const canRead = canManage || canWrite;
     const canViewVideos = canRead && item.active;
+    const canManageChapters = user?.role === 'admin' || (user?.role === 'teacher' && item.owns);
+    const canViewChapters = item.active && (canManageChapters || (user?.role === 'student' && item.joined));
     panel.innerHTML = `
         <a class="back-link" href="#kham-pha">← Khám phá lớp học</a>
         <section class="page-heading class-heading">
@@ -560,6 +585,7 @@ async function renderClass(panel, id, section) {
         <div class="class-workspace">
         <aside class="class-rail" aria-label="Điều hướng trong lớp">
             <p>Trong lớp</p>
+            ${canViewChapters ? '<button type="button" data-class-jump="chapters" aria-pressed="false">Chương học</button>' : ''}
             ${canViewVideos ? '<button type="button" data-class-jump="videos" aria-pressed="false">Video bài học</button>' : ''}
             <button type="button" data-class-jump="discussion" aria-pressed="true">Thảo luận</button>
             <button type="button" data-class-jump="exams" aria-pressed="false">Bài kiểm tra</button>
@@ -567,6 +593,13 @@ async function renderClass(panel, id, section) {
         </aside>
         <div class="class-layout">
             <div class="stack">
+                ${canViewChapters ? `<section class="stack class-section" data-class-area="chapters" tabindex="-1" aria-labelledby="class-chapters-title">
+                    <div class="actions">
+                        <h2 id="class-chapters-title">Chương học</h2>
+                        ${canManageChapters ? '<button class="button secondary" type="button" data-chapter-add>Tạo chương</button>' : ''}
+                    </div>
+                    <div class="stack" data-chapter-list>${notice('Đang tải chương học…')}</div>
+                </section>` : ''}
                 ${canViewVideos ? `<section class="stack class-section" data-class-area="videos" tabindex="-1" aria-labelledby="class-videos-title">
                     <div class="actions">
                         <h2 id="class-videos-title">Video bài học</h2>
@@ -629,8 +662,11 @@ async function renderClass(panel, id, section) {
             target.scrollIntoView({ block: 'start' });
         });
     }
-    if (section === 'videos') panel.querySelector('[data-class-jump="videos"]')?.click();
+    if (section === 'chapters' || section === 'videos') {
+        panel.querySelector('[data-class-jump="' + section + '"]')?.click();
+    }
     await Promise.all([
+        canViewChapters && window.classChapters.mount(panel, item, tools),
         canViewVideos && window.classTools.mountVideos(panel, item, tools),
         canRead && window.examTools.renderList(tools, panel.querySelector('[data-exam-list]'), basePath, canManage)
     ]);
@@ -643,12 +679,16 @@ async function renderAdmin(panel) {
     }
     const { teachers } = await api('/admin/teachers');
     panel.innerHTML = `<div class="page-heading"><h1>Quản trị</h1></div>
-        <div class="actions admin-links"><a class="button secondary" href="#admin/users">Người dùng</a></div>
+        <div class="actions admin-links">
+            <a class="button secondary" href="#admin/users">Người dùng</a>
+            <button class="button" type="button" data-create>Tạo lớp</button>
+        </div>
         <h2>Duyệt giáo viên</h2>
         ${teachers.length ? `<div class="panel">${teachers.map((teacher) => `<div class="list-row">
             <div><h3>${escapeHtml(fullName(teacher))}</h3><p class="meta">${escapeHtml(teacher.email)}</p>${feedback}</div>
             <button class="button" type="button" data-approve="${escapeHtml(teacher.id)}">Phê duyệt</button>
         </div>`).join('')}</div>` : notice('Không có tài khoản giáo viên chờ duyệt.')}`;
+    panel.querySelector('[data-create]').addEventListener('click', () => showClassForm());
     panel.querySelectorAll('[data-approve]').forEach((button) => {
         button.addEventListener('click', () => runAction(button, async () => {
             await api('/admin/users/' + encodeURIComponent(button.dataset.approve) + '/teacher-application', 'POST', { approve: true });

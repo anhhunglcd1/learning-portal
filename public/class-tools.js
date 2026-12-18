@@ -403,6 +403,7 @@
                         ${tools.feedback}
                     </div>
                     <div class="actions">
+                        ${item.active ? `<a class="button secondary" href="#lop/${encodeURIComponent(item.id)}/chapters">Chương học</a>` : ''}
                         ${item.active ? `<a class="button secondary" href="#lop/${encodeURIComponent(item.id)}/videos">Video bài học</a>` : ''}
                         <button class="button secondary" type="button">${item.active ? 'Khóa lớp' : 'Mở lớp'}</button>
                     </div>
@@ -442,5 +443,5 @@
         ]);
     }
 
-    window.classTools = { classFields, classData, attachmentData, mountCatalog, mountClass, mountVideos, mountAdmin };
+    window.classTools = { classFields, classData, attachmentData, mountCatalog, mountClass, mountVideos, mountAdmin, playVideo, confirmAction };
 })();

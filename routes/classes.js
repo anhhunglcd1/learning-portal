@@ -122,6 +122,17 @@ module.exports = function createClasses(pool, { requireUser, optionalUser }) {
         next()
     }
 
+    router.get('/admin/class-teachers', requireUser, async (req, res) => {
+        if (req.user.role !== 'admin') fail(403, 'Bạn cần có quyền quản trị.')
+        const [teachers] = await pool.execute(
+            `SELECT Ma_ND AS id, CONCAT_WS(' ', NULLIF(Ho_Lot, ''), Ten) AS name, Email AS email
+             FROM NguoiDung
+             WHERE Ma_Loai = '02' AND Trang_Thai = 1
+             ORDER BY Ten, Ho_Lot, Ma_ND`
+        )
+        res.json({ teachers })
+    })
+
     router.get('/classes', optionalUser, async (req, res) => {
         const mine = req.query.mine === '1'
         if (mine && !req.user) fail(401, 'Bạn cần đăng nhập để xem lớp của mình.')
@@ -243,13 +254,18 @@ module.exports = function createClasses(pool, { requireUser, optionalUser }) {
         const title = cleanText(req.body?.title, 'Tên lớp', 40)
         const description = cleanText(req.body?.description, 'Mô tả', 300, true)
         const { alias, tags } = classMetadata(req.body)
+        const teacherId = cleanText(req.body?.teacherId, 'Giáo viên', 7, true)
+        if (teacherId && req.user.role !== 'admin') fail(403, 'Chỉ quản trị viên được phân công giáo viên.')
         const id = randomBytes(6).toString('hex').slice(0, 11)
         const save = async (connection) => {
-            await connection.execute(
+            const [result] = await connection.execute(
                 `INSERT INTO LopHoc (Ma_Lop, Ma_ND, Ngay_Tao, Ten_Lop, Gia_Tien, Mo_Ta, Trang_Thai, Bi_Danh)
-                 VALUES (?, ?, UTC_TIMESTAMP(6), ?, 0, ?, 1, ?)`,
-                [id, req.user.id, title, description, alias ?? null]
+                 SELECT ?, Ma_ND, UTC_TIMESTAMP(6), ?, 0, ?, 1, ?
+                 FROM NguoiDung
+                 WHERE Ma_ND = ? AND (? = 0 OR (Ma_Loai = '02' AND Trang_Thai = 1))`,
+                [id, title, description, alias ?? null, teacherId ?? req.user.id, Number(Boolean(teacherId))]
             )
+            if (!result.affectedRows) fail(400, 'Hãy chọn một giáo viên đang hoạt động.')
             if (tags?.length) await saveTags(connection, id, tags)
         }
         try {

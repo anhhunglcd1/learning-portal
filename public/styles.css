@@ -289,6 +289,18 @@ main { min-height: calc(100svh - 155px); padding-block: 3rem 4rem; }
     border-radius: var(--radius-control);
     background: var(--charcoal);
 }
+.chapter-heading, .chapter-material {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .5rem .875rem;
+}
+.chapter-heading h3, .chapter-material > div { min-width: 0; overflow-wrap: anywhere; }
+.chapter-materials { margin: 0; padding: 0; list-style: none; }
+.chapter-material { border-top: 1px solid var(--line-soft); padding-top: .75rem; }
+.chapter-material + .chapter-material { margin-top: .75rem; }
+.chapter-material h4 { margin: 0; font-size: .9375rem; }
 .list-row { display: flex; align-items: center; justify-content: space-between; gap: .875rem; }
 .list-row > * { min-width: 0; }
 .list-row > .button, .list-row > .pill { flex-shrink: 0; }

@@ -81,3 +81,5 @@ module.exports = function registerClassVideos(router, pool, { requireUser, requi
         res.json({ deleted: true })
     })
 }
+
+module.exports.parseYouTubeId = parseYouTubeId
