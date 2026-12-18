@@ -10,7 +10,7 @@ const maxAttempts = 5;
 const maxSends = 3;
 
 function fail(status, message) {
-    throw Object.assign(new Error(message), { status });
+    throw Object.assign(new Error(message), { status, expose: true });
 }
 
 function hashChallenge(email, challenge) {
@@ -22,7 +22,7 @@ function hashCode(challenge, code) {
 }
 
 async function reserveCode(pool, email, challengeHash, codeHash) {
-    await transact(pool, async (connection) => {
+    return transact(pool, async (connection) => {
         await connection.execute(`
             INSERT INTO RegistrationVerification (Email, ChallengeHash, CodeHash, SentAt, ExpiresAt)
             VALUES (?, ?, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6) + INTERVAL ${otpMinutes} MINUTE)
@@ -32,11 +32,12 @@ async function reserveCode(pool, email, challengeHash, codeHash) {
         if (account) fail(409, 'Email đã được đăng ký.');
 
         const [[current]] = await connection.execute(`
-            SELECT ChallengeHash, FailedAttempts, SendCount, ExpiresAt <= UTC_TIMESTAMP(6) AS expired,
+            SELECT ChallengeHash, CodeHash, FailedAttempts, SendCount, ExpiresAt <= UTC_TIMESTAMP(6) AS expired,
+                   DATE_FORMAT(ExpiresAt, '%Y-%m-%d %H:%i:%s.%f') AS previousExpiry,
                    SentAt > UTC_TIMESTAMP(6) - INTERVAL 1 MINUTE AS tooSoon
             FROM RegistrationVerification WHERE Email = ? FOR UPDATE
         `, [email]);
-        if (timingSafeEqual(current.ChallengeHash, challengeHash)) return;
+        if (timingSafeEqual(current.ChallengeHash, challengeHash)) return null;
         if (current.tooSoon) fail(429, 'Vui lòng đợi 1 phút trước khi gửi lại mã.');
         if (!current.expired && (current.SendCount >= maxSends || current.FailedAttempts >= maxAttempts)) {
             fail(429, 'Đã quá số lần gửi hoặc nhập mã. Hãy đợi mã hết hạn rồi gửi mã mới.');
@@ -49,7 +50,23 @@ async function reserveCode(pool, email, challengeHash, codeHash) {
                 ExpiresAt = UTC_TIMESTAMP(6) + INTERVAL ${otpMinutes} MINUTE
             WHERE Email = ?
         `, [challengeHash, codeHash, email]);
+        return current.expired ? null : current;
     });
+}
+
+async function cancelUndeliveredCode(pool, email, challengeHash, previous) {
+    // Keep SentAt for the resend cooldown. Only undo this specific reservation.
+    if (previous) {
+        await pool.execute(`
+            UPDATE RegistrationVerification SET ChallengeHash = ?, CodeHash = ?, SendCount = ?, ExpiresAt = ?
+            WHERE Email = ? AND ChallengeHash = ?
+        `, [previous.ChallengeHash, previous.CodeHash, previous.SendCount, previous.previousExpiry, email, challengeHash]);
+    } else {
+        await pool.execute(`
+            UPDATE RegistrationVerification SET SendCount = 0, ExpiresAt = SentAt
+            WHERE Email = ? AND ChallengeHash = ?
+        `, [email, challengeHash]);
+    }
 }
 
 module.exports = function createRegistration(pool, auth, sendEmail) {
@@ -85,7 +102,8 @@ module.exports = function createRegistration(pool, auth, sendEmail) {
         await limitSends(req.ip);
         const challenge = randomBytes(32).toString('base64url');
         const code = String(randomInt(1_000_000)).padStart(6, '0');
-        await reserveCode(pool, email, hashChallenge(email, challenge), hashCode(challenge, code));
+        const challengeHash = hashChallenge(email, challenge);
+        const previous = await reserveCode(pool, email, challengeHash, hashCode(challenge, code));
         try {
             await sendEmail({
                 to: email,
@@ -94,7 +112,11 @@ module.exports = function createRegistration(pool, auth, sendEmail) {
             });
         } catch (error) {
             console.error('Không gửi được mã xác nhận đăng ký:', error.code ?? error.name);
-            fail(502, 'Chưa gửi được mã xác nhận. Vui lòng thử lại sau.');
+            await cancelUndeliveredCode(pool, email, challengeHash, previous);
+            if (error.code === 'RESEND_TEST_RECIPIENT') {
+                fail(503, 'Dịch vụ email đang ở chế độ thử nghiệm. Hãy liên hệ quản trị viên để bật gửi mã đến địa chỉ này.');
+            }
+            fail(502, 'Chưa gửi được email xác nhận. Vui lòng thử gửi lại sau 1 phút.');
         }
         res.status(202).json({ email, challenge });
     });
