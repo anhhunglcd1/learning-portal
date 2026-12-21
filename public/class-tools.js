@@ -360,7 +360,7 @@
         await loadVideos();
     }
 
-    function resolveReport(report, tools) {
+    function resolveReport(report, tools, refreshReports) {
         const content = tools.openDialog('Xử lý báo cáo', `
             <p>${tools.escapeHtml(report.reason)}</p>
             <form class="stack">
@@ -372,7 +372,7 @@
             const endpoint = '/admin/class-reports/' + encodeURIComponent(report.id) + '/resolve';
             await tools.api(endpoint, 'POST', { response: fields.get('response') });
             content.closest('dialog').close();
-            tools.render();
+            await refreshReports();
         });
     }
 
@@ -438,7 +438,7 @@
                     <button class="button secondary" type="button">Xử lý</button>
                 </div>`).join('')}</div>` : tools.notice('Không có báo cáo chờ xử lý.');
             reports.querySelectorAll('button').forEach((button, index) => {
-                button.addEventListener('click', () => resolveReport(items[index], tools));
+                button.addEventListener('click', () => resolveReport(items[index], tools, refreshReports));
             });
         }
 
@@ -447,10 +447,8 @@
             return loadClasses();
         });
         const refreshClasses = () => loadClasses().catch(error => { listing.innerHTML = tools.notice(error.message, true); });
-        await Promise.all([
-            refreshClasses(),
-            loadReports().catch(error => { reports.innerHTML = tools.notice(error.message, true); })
-        ]);
+        const refreshReports = () => loadReports().catch(error => { reports.innerHTML = tools.notice(error.message, true); });
+        await Promise.all([refreshClasses(), refreshReports()]);
         return refreshClasses;
     }
 

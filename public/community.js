@@ -319,22 +319,30 @@
             panel.innerHTML = notice('Trang này dành cho quản trị viên.', true);
             return;
         }
-        panel.innerHTML = `<div class="stack">
-            <h2 id="admin-accounts-heading">Quản lý tài khoản</h2>
-            <div class="actions" role="group" aria-label="Nhóm tài khoản">
+        panel.innerHTML = `<div class="panel stack admin-accounts">
+            <div class="actions admin-account-groups" role="group" aria-label="Nhóm tài khoản">
                 <button class="button" type="button" data-user-group="staff" aria-pressed="true" aria-controls="account-results">Giáo viên &amp; quản trị</button>
                 <button class="button secondary" type="button" data-user-group="students" aria-pressed="false" aria-controls="account-results">Học sinh</button>
             </div>
-            <section class="panel"><form class="stack" data-search>
-                <label>Tên, email hoặc mã người dùng <input type="search" name="q" maxlength="100"></label>
-                <div><button class="button secondary" type="submit">Tìm kiếm</button></div>${feedback}
-            </form></section>
-            <section class="panel stack"><div id="account-results" data-users>${notice('Đang tải tài khoản…')}</div><div><button class="button secondary" type="button" data-next hidden>Tải thêm</button></div>${feedback}</section></div>`;
+            <form class="admin-account-search" data-search>
+                <div class="admin-account-search-row">
+                    <label class="visually-hidden" for="admin-account-query">Tên, email hoặc mã người dùng</label>
+                    <input id="admin-account-query" type="search" name="q" maxlength="100" placeholder="Tên, email hoặc mã người dùng">
+                    <button class="button secondary" type="submit">Tìm kiếm</button>
+                </div>
+                ${feedback}
+            </form>
+            <div class="admin-account-results">
+                <div id="account-results" data-users>${notice('Đang tải tài khoản…')}</div>
+                <button class="button secondary" type="button" data-next hidden>Tải thêm</button>
+                ${feedback}
+            </div>
+        </div>`;
         const groups = panel.querySelectorAll('[data-user-group]');
         const search = panel.querySelector('[data-search]');
         const list = panel.querySelector('[data-users]');
         const next = panel.querySelector('[data-next]');
-        const status = next.closest('section').querySelector('.feedback');
+        const status = next.parentElement.querySelector('.feedback');
         let group = 'staff';
         let query = '';
         let offset = 0;

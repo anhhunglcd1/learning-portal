@@ -139,7 +139,7 @@ pre code { padding: 0; border: 0; background: transparent; font-size: inherit; }
 }
 .account .button { flex-shrink: 0; }
 .account .feedback:empty { position: absolute; }
-.account-service, .class-tool-actions, .admin-links { margin-block: .75rem; }
+.account-service, .class-tool-actions { margin-block: .75rem; }
 .class-filters { margin-bottom: 1rem; }
 .class-admin { margin-top: 2rem; }
 
@@ -279,6 +279,43 @@ main { min-height: calc(100svh - 155px); padding-block: 3rem 4rem; }
 .panel .comment { margin-top: .625rem; padding: .5rem 0 .125rem .875rem; border-left: 2px solid var(--line); }
 .panel .comment p { margin-top: .25rem; }
 .panel form, .panel > .meta + .actions { margin-top: .875rem; }
+.admin-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 .5rem;
+    margin-bottom: 1.5rem;
+    border-bottom: 1px solid var(--line);
+}
+.admin-tab {
+    min-height: 44px;
+    margin-bottom: -1px;
+    padding: .625rem clamp(.5rem, 2.4vw, 1rem);
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: var(--radius-control) var(--radius-control) 0 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: .875rem;
+    font-weight: 600;
+    line-height: 1.25;
+}
+.admin-tab:hover { background: var(--surface); color: var(--ink); }
+.admin-tab:focus-visible { outline-offset: -3px; }
+.admin-tab[aria-selected="true"] { border-bottom-color: var(--ink); color: var(--ink); }
+.admin-account-groups { gap: .5rem; }
+.admin-account-groups .button { padding-inline: .875rem; }
+.admin-accounts .admin-account-search { width: min(100%, 30rem); margin: 0; }
+.admin-account-search-row { display: flex; gap: .5rem; }
+.admin-account-search-row input { flex: 1; }
+.admin-account-search-row .button { flex-shrink: 0; padding-inline: .875rem; }
+.admin-account-results { padding-top: 1rem; border-top: 1px solid var(--line-soft); }
+.admin-account-results [data-next] { margin-top: .875rem; }
+.admin-account-search .feedback:not(:empty), .admin-account-results .feedback:not(:empty) { margin-top: .625rem; }
+.admin-create-class { max-width: 52rem; }
+.admin-create-class .admin-class-form { margin: 0; }
+.admin-class-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: .875rem; }
+[data-teacher-options-status].error { color: var(--danger); }
+[data-teacher-options-status]:empty { display: none; }
 .lesson-video h3 { overflow-wrap: anywhere; }
 .lesson-video-player {
     display: block;
@@ -438,6 +475,8 @@ dialog form { margin-top: 1.25rem; }
     .icon-button { width: 44px; min-height: 44px; }
     input:not([type="radio"], [type="checkbox"]), textarea, select, .radio-option { min-height: 44px; }
     .class-layout { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+    .admin-class-fields { grid-template-columns: minmax(0, 1fr); }
+    .admin-account-results .list-row { flex-direction: column; align-items: flex-start; gap: .625rem; }
     .catalog { scroll-margin-top: 124px; }
     dialog h2 { padding-right: 3rem; }
 }
@@ -449,6 +488,8 @@ dialog form { margin-top: 1.25rem; }
     .account-name { max-width: 8ch; font-size: .8125rem; }
     .account .button { padding-inline: .75rem; }
     .field-row { grid-template-columns: minmax(0, 1fr); }
+    .admin-account-search-row { flex-wrap: wrap; }
+    .admin-account-search-row input { flex: 1 0 100%; }
     .list-row { flex-wrap: wrap; }
     .activity-table { font-size: .8125rem; }
 }

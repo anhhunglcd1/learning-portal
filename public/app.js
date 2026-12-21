@@ -435,46 +435,67 @@ function classCard(item) {
     </article>`;
 }
 
-function showClassForm(item) {
-    const canAssignTeacher = !item && user?.role === 'admin';
-    const content = openDialog(item ? 'Chỉnh sửa lớp học' : 'Tạo lớp học', `
-        <form class="stack">
-            <label>Tên lớp <input name="title" maxlength="40" value="${escapeHtml(item?.title)}" required></label>
-            <label>Mô tả <textarea name="description" maxlength="300">${escapeHtml(item?.description)}</textarea></label>
-            ${canAssignTeacher ? `<label>Giáo viên phụ trách <select name="teacherId" disabled>
-                <option value="">Đang tải danh sách giáo viên…</option>
-            </select></label>` : ''}
-            ${window.classTools.classFields(item, featureTools())}
-            <button class="button" type="submit">Lưu lớp học</button>
-            ${feedback}
-        </form>`);
-    const form = content.querySelector('form');
-    if (canAssignTeacher) {
-        const select = form.elements.teacherId;
-        const submit = form.querySelector('[type="submit"]');
-        const status = form.querySelector('.feedback');
-        submit.disabled = true;
-        api('/admin/class-teachers').then(({ teachers }) => {
-            select.replaceChildren(new Option('Quản trị viên phụ trách', ''));
-            teachers.forEach(teacher => select.add(new Option(`${teacher.name} · ${teacher.email}`, teacher.id)));
-            select.disabled = false;
-            if (!teachers.length) status.textContent = 'Chưa có giáo viên đang hoạt động để phân công.';
-        }).catch((error) => {
-            select.replaceChildren(new Option('Quản trị viên phụ trách', ''));
-            status.textContent = error.message;
-            status.classList.add('error');
-        }).finally(() => {
-            submit.disabled = false;
-        });
+function classFormFields(item, inline = false) {
+    const title = `<label>Tên lớp <input name="title" maxlength="40" value="${escapeHtml(item?.title)}" required></label>`;
+    const description = `<label>Mô tả <textarea name="description" maxlength="300">${escapeHtml(item?.description)}</textarea></label>`;
+    const teacher = !item && user?.role === 'admin' ? `<label>Giáo viên phụ trách <select name="teacherId" disabled>
+        <option value="">Quản trị viên phụ trách</option>
+    </select><span class="meta" data-teacher-options-status role="status"></span></label>` : '';
+    const options = window.classTools.classFields(item, featureTools());
+    const submit = `<button class="button" type="submit">${inline ? 'Tạo lớp' : 'Lưu lớp học'}</button>`;
+    const fields = inline ? `
+        <div class="admin-class-fields">${title}${teacher}</div>
+        ${description}
+        <div class="admin-class-fields">${options}</div>
+        <div class="actions">${submit}</div>` : `${title}${description}${teacher}${options}${submit}`;
+    return fields + feedback;
+}
+
+async function loadClassTeachers(form) {
+    const select = form.elements.teacherId;
+    const submit = form.querySelector('[type="submit"]');
+    if (!select || submit.disabled) return;
+    const status = form.querySelector('[data-teacher-options-status]');
+    const teacherId = select.value;
+    select.disabled = true;
+    submit.disabled = true;
+    status.textContent = 'Đang tải danh sách giáo viên…';
+    status.classList.remove('error');
+    try {
+        const { teachers } = await api('/admin/class-teachers');
+        select.replaceChildren(new Option('Quản trị viên phụ trách', ''));
+        teachers.forEach(teacher => select.add(new Option(`${teacher.name} · ${teacher.email}`, teacher.id)));
+        const selectionUnavailable = teacherId && !teachers.some(teacher => teacher.id === teacherId);
+        select.value = selectionUnavailable ? '' : teacherId;
+        status.textContent = selectionUnavailable ? 'Giáo viên đã chọn không còn khả dụng. Hãy kiểm tra lại người phụ trách.' : '';
+        if (!teacherId && !teachers.length) status.textContent = 'Chưa có giáo viên đang hoạt động để phân công.';
+    } catch (error) {
+        status.textContent = error.message;
+        status.classList.add('error');
+    } finally {
+        select.disabled = false;
+        submit.disabled = false;
     }
+}
+
+function bindClassForm(form, item) {
     bindForm(form, async (data) => {
         const result = await api(item ? '/classes/' + encodeURIComponent(item.id) : '/classes',
             item ? 'PATCH' : 'POST', { ...Object.fromEntries(data), ...window.classTools.classData(data) });
-        dialog.close();
+        form.closest('dialog')?.close();
+        if (!form.isConnected) return;
         const destination = '#lop/' + encodeURIComponent(result.class.id);
         if (location.hash === destination) render();
         else location.hash = destination;
     });
+}
+
+function showClassForm(item) {
+    const content = openDialog(item ? 'Chỉnh sửa lớp học' : 'Tạo lớp học',
+        `<form class="stack">${classFormFields(item)}</form>`);
+    const form = content.querySelector('form');
+    loadClassTeachers(form);
+    bindClassForm(form, item);
 }
 
 async function renderCatalog(panel, mine) {
@@ -680,28 +701,66 @@ async function renderAdmin(panel) {
         return;
     }
     panel.innerHTML = `<div class="page-heading"><h1>Quản trị</h1></div>
-        <div class="actions admin-links">
-            <button class="button secondary" type="button" data-admin-users aria-controls="admin-accounts">Người dùng</button>
-            <button class="button" type="button" data-create>Tạo lớp</button>
+        <div class="admin-tabs" role="tablist" aria-label="Quản trị">
+            <button class="admin-tab" id="admin-users-tab" type="button" role="tab" data-admin-users
+                aria-controls="admin-users-panel" aria-selected="true">Người dùng</button>
+            <button class="admin-tab" id="admin-classes-tab" type="button" role="tab" data-create tabindex="-1"
+                aria-controls="admin-classes-panel" aria-selected="false">Tạo lớp</button>
         </div>
-        <section id="admin-accounts" aria-labelledby="admin-accounts-heading"></section>
-        <section class="class-admin">
-            <h2>Duyệt giáo viên</h2>
-            <div data-pending-teachers>${notice('Đang tải giáo viên chờ duyệt…')}</div>
+        <section id="admin-users-panel" role="tabpanel" aria-labelledby="admin-users-tab">
+            <div id="admin-accounts"></div>
+            <section class="class-admin">
+                <h2>Duyệt giáo viên</h2>
+                <div data-pending-teachers>${notice('Đang tải giáo viên chờ duyệt…')}</div>
+            </section>
+        </section>
+        <section id="admin-classes-panel" role="tabpanel" aria-labelledby="admin-classes-tab" tabindex="0" hidden>
+            <section class="panel stack admin-create-class">
+                <h2>Tạo lớp học</h2>
+                <form class="stack admin-class-form" data-admin-class-form>${classFormFields(null, true)}</form>
+            </section>
         </section>`;
 
     const tools = featureTools();
     const accounts = panel.querySelector('#admin-accounts');
     const pendingTeachers = panel.querySelector('[data-pending-teachers]');
-    const classAdmin = window.classTools.mountAdmin(panel, tools);
+    const usersPanel = panel.querySelector('#admin-users-panel');
+    const classesPanel = panel.querySelector('#admin-classes-panel');
+    const classForm = classesPanel.querySelector('[data-admin-class-form]');
+    const classAdmin = window.classTools.mountAdmin(classesPanel, tools);
+    bindClassForm(classForm);
     const refreshAccounts = window.community.mountAdminUsers(accounts, tools, (transferredClasses = 0) => Promise.all([
         loadPendingTeachers(),
         transferredClasses > 0 && classAdmin.then(refreshClasses => refreshClasses())
     ]));
-    panel.querySelector('[data-admin-users]').addEventListener('click', () => {
-        accounts.querySelector('[data-user-group][aria-pressed="true"]').focus({ preventScroll: true });
+
+    const tabList = panel.querySelector('[role="tablist"]');
+    const tabs = [...tabList.querySelectorAll('[role="tab"]')];
+    function selectTab(tab) {
+        const showClasses = tab === tabs[1];
+        const openingClasses = showClasses && classesPanel.hidden;
+        usersPanel.hidden = showClasses;
+        classesPanel.hidden = !showClasses;
+        tabs.forEach(choice => {
+            choice.setAttribute('aria-selected', String(choice === tab));
+            choice.tabIndex = choice === tab ? 0 : -1;
+        });
+        if (openingClasses) loadClassTeachers(classForm);
+    }
+    tabs.forEach(tab => tab.addEventListener('click', () => selectTab(tab)));
+    tabList.addEventListener('keydown', event => {
+        const index = tabs.indexOf(event.target);
+        if (index < 0) return;
+        let next;
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') next = tabs[1 - index];
+        if (event.key === 'Home') next = tabs[0];
+        if (event.key === 'End') next = tabs[1];
+        if (!next) return;
+        event.preventDefault();
+        selectTab(next);
+        next.focus();
     });
-    panel.querySelector('[data-create]').addEventListener('click', () => showClassForm());
+
     pendingTeachers.addEventListener('click', (event) => {
         const button = event.target.closest('[data-approve]');
         if (!button) return;
