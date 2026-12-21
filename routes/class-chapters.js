@@ -19,7 +19,7 @@ function readScope(room, user) {
         room.id,
         Number(user.role === 'admin'),
         user.role === 'teacher' ? user.id : null,
-        user.role === 'student' ? user.id : null
+        user.id
     ]
 }
 
@@ -49,7 +49,7 @@ module.exports = function registerClassChapters(router, pool, { requireUser, get
 
     async function getReadableClass(req) {
         const room = await getActiveClass(req)
-        if (!canManage(room, req.user) && !(req.user.role === 'student' && room.enrolled)) {
+        if (!canManage(room, req.user) && !room.enrolled) {
             fail(403, 'Bạn cần tham gia lớp để xem chương học.')
         }
         return room

@@ -590,7 +590,7 @@ async function renderClass(panel, id, section, chapterId) {
     const canRead = canManage || item.joined;
     const canWrite = item.active && (item.owns || item.joined);
     const canManageChapters = user?.role === 'admin' || (user?.role === 'teacher' && item.owns);
-    const canViewChapters = item.active && (canManageChapters || (user?.role === 'student' && item.joined));
+    const canViewChapters = item.active && (canManageChapters || item.joined);
     const sections = [
         ['chapters', 'Chương học'], ['discussion', 'Thảo luận'], ['exams', 'Bài kiểm tra'], ['reviews', 'Đánh giá lớp']
     ];
