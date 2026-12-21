@@ -564,6 +564,7 @@ async function renderClass(panel, id, section) {
     const item = result.class;
     const basePath = '/classes/' + encodeURIComponent(item.id);
     const canManage = item.owns || user?.role === 'admin';
+    const canEditExams = canManage && item.active;
     const canWrite = item.owns || item.joined;
     const canRead = canManage || canWrite;
     const canViewVideos = canRead && item.active;
@@ -621,7 +622,7 @@ async function renderClass(panel, id, section) {
             <section class="stack">
                 <div class="stack class-section" data-class-area="exams" tabindex="-1">
                     <div class="actions"><h2>Bài kiểm tra</h2>
-                    ${canManage ? '<button class="button secondary" type="button" data-exam-create>Tạo bài</button>' : ''}</div>
+                    ${canEditExams ? '<button class="button secondary" type="button" data-exam-create>Tạo bài</button>' : ''}</div>
                     <div data-exam-list>${notice(canRead ? 'Đang tải bài kiểm tra…' : 'Tham gia lớp để xem bài kiểm tra.')}</div>
                 </div>
             </section>
@@ -668,7 +669,7 @@ async function renderClass(panel, id, section) {
     await Promise.all([
         canViewChapters && window.classChapters.mount(panel, item, tools),
         canViewVideos && window.classTools.mountVideos(panel, item, tools),
-        canRead && window.examTools.renderList(tools, panel.querySelector('[data-exam-list]'), basePath, canManage)
+        canRead && window.examTools.renderList(tools, panel.querySelector('[data-exam-list]'), basePath, canManage, canEditExams)
     ]);
 }
 

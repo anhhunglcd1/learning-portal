@@ -131,7 +131,7 @@
         });
     }
 
-    async function renderList(tools, list, basePath, canManage) {
+    async function renderList(tools, list, basePath, canManage, canEdit) {
         const { api, escapeHtml, formatDate, notice } = tools;
         try {
             const { exams } = await api(basePath + '/exams');
@@ -146,8 +146,8 @@
                         ${exam.banned ? '<span class="pill">Bị cấm thi</span>' : ''}
                     </div>
                     <div class="actions">
-                        ${canManage ? `<button class="button secondary" type="button" data-edit-exam="${id}">Sửa</button>
-                            <button class="button secondary" type="button" data-exam-results="${id}">Kết quả</button>` : ''}
+                        ${canEdit ? `<button class="button secondary" type="button" data-edit-exam="${id}">Sửa</button>` : ''}
+                        ${canManage ? `<button class="button secondary" type="button" data-exam-results="${id}">Kết quả</button>` : ''}
                         ${exam.canStart ? `<a class="button secondary" href="${examLink}">Làm bài</a>` : ''}
                         ${!canManage && exam.usedAttempts ? `<a class="button text" href="${examLink}">Lịch sử</a>` : ''}
                     </div>

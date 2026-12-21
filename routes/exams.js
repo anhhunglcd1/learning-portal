@@ -18,6 +18,11 @@ function requireManager(exam, user) {
     if (!manages(exam, user)) throw requestError(403, 'Bạn không có quyền quản lý bài kiểm tra này.');
 }
 
+function requireEditableExam(exam, user) {
+    requireManager(exam, user);
+    if (!exam.active) throw requestError(409, 'Lớp học đã bị khóa. Hãy mở lớp trước khi tạo hoặc sửa bài kiểm tra.');
+}
+
 function requireStudent(exam, user, checkBan = true) {
     if (user.role !== 'student' || !exam.active || !exam.joined || (checkBan && exam.banned)) {
         throw requestError(403, 'Bạn không có quyền làm bài kiểm tra này.');
@@ -50,11 +55,16 @@ function readQuestions(input) {
 }
 
 function parseDate(value) {
-    if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d{1,6})?)?(?:Z|[+-]\d\d:\d\d)$/.test(value)) {
+    const match = typeof value === 'string' &&
+        /^(\d{4}-\d\d-\d\d)T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,6})?)?(?:Z|[+-]\d\d:\d\d)$/.exec(value);
+    if (!match) {
         throw requestError(400, 'Ngày giờ mở và đóng bài kiểm tra không hợp lệ.');
     }
     const date = new Date(value);
-    if (!Number.isFinite(date.getTime()) || date.getUTCFullYear() < 1000 || date.getUTCFullYear() > 9999) {
+    // Check the input's calendar day before applying its UTC offset.
+    const day = new Date(match[1]);
+    if (!Number.isFinite(date.getTime()) || !Number.isFinite(day.getTime()) ||
+        day.toISOString().slice(0, 10) !== match[1] || date.getUTCFullYear() < 1000 || date.getUTCFullYear() > 9999) {
         throw requestError(400, 'Ngày giờ mở và đóng bài kiểm tra không hợp lệ.');
     }
     return date;
@@ -92,11 +102,11 @@ async function readSettings(input, existing = null) {
     return { title: title.trim(), duration, limit, review, opensAt, closesAt, password };
 }
 
-async function getClass(database, classId, userId) {
+async function getClass(database, classId, userId, lock = false) {
     const [[room]] = await database.execute(
         `SELECT Ma_ND AS owner, Trang_Thai AS active,
                 EXISTS (SELECT 1 FROM HocSinhThuocLop AS h WHERE h.Ma_Lop = l.Ma_Lop AND h.Ma_ND = ?) AS joined
-         FROM LopHoc AS l WHERE Ma_Lop = ?`,
+         FROM LopHoc AS l WHERE Ma_Lop = ?${lock ? ' FOR SHARE' : ''}`,
         [userId, classId]
     );
     if (!room) throw requestError(404, 'Không tìm thấy lớp học.');
@@ -314,12 +324,13 @@ function createExams(pool, { requireUser }) {
     });
 
     router.post('/classes/:id/exams', requireUser, async (req, res) => {
-        const room = await getClass(pool, req.params.id, req.user.id);
-        requireManager(room, req.user);
-        const questions = readQuestions(req.body?.questions);
-        const settings = await readSettings(req.body);
         const id = randomBytes(7).toString('hex');
         await inTransaction(pool, async (connection) => {
+            // Keep the class state and manager stable until the new exam is saved.
+            const room = await getClass(connection, req.params.id, req.user.id, true);
+            requireEditableExam(room, req.user);
+            const questions = readQuestions(req.body?.questions);
+            const settings = await readSettings(req.body);
             await connection.execute(
                 `INSERT INTO PhongThi
                    (Ma_Phong, Ma_Lop, Ten_Phong, Ngay_Tao, Ngay_Mo, Ngay_Dong, Mat_Khau, Luot_Thi, Xem_Lai, Thoi_Luong)
@@ -349,7 +360,7 @@ function createExams(pool, { requireUser }) {
     router.patch('/exams/:id/manage', requireUser, async (req, res) => {
         await inTransaction(pool, async (connection) => {
             const exam = await getExam(connection, req.params.id, req.user.id, true);
-            requireManager(exam, req.user);
+            requireEditableExam(exam, req.user);
             const questions = req.body?.questions === undefined ? null : readQuestions(req.body.questions);
             const settings = await readSettings(req.body, exam);
             if (exam.hasAttempts && (questions || settings.duration !== exam.durationMinutes ||
