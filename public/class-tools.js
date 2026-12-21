@@ -393,9 +393,15 @@
         panel.append(area);
         const listing = area.querySelector('[data-admin-classes]');
         const reports = area.querySelector('[data-admin-reports]');
+        let classQuery = '';
+        let latestClassLoad = 0;
 
-        async function loadClasses(term = '') {
-            const { classes } = await tools.api('/admin/classes?q=' + encodeURIComponent(term));
+        async function loadClasses() {
+            const request = ++latestClassLoad;
+            const { classes } = await tools.api('/admin/classes?q=' + encodeURIComponent(classQuery)).catch(error => {
+                if (request === latestClassLoad) throw error;
+            });
+            if (request !== latestClassLoad) return;
             listing.innerHTML = classes.length ? `<div class="panel">${classes.map(item => `
                 <div class="list-row">
                     <div><h3><a href="#lop/${encodeURIComponent(item.id)}">${tools.escapeHtml(item.title)}</a></h3>
@@ -413,7 +419,7 @@
                 const button = row.querySelector('button');
                 button.addEventListener('click', () => tools.runAction(button, async () => {
                     await tools.api('/admin/classes/' + encodeURIComponent(item.id), 'PATCH', { active: !item.active });
-                    await loadClasses(term);
+                    await loadClasses();
                 }, row.querySelector('.feedback')));
             });
         }
@@ -436,11 +442,16 @@
             });
         }
 
-        tools.bindForm(area.querySelector('form'), fields => loadClasses(fields.get('q')));
+        tools.bindForm(area.querySelector('form'), fields => {
+            classQuery = fields.get('q');
+            return loadClasses();
+        });
+        const refreshClasses = () => loadClasses().catch(error => { listing.innerHTML = tools.notice(error.message, true); });
         await Promise.all([
-            loadClasses().catch(error => { listing.innerHTML = tools.notice(error.message, true); }),
+            refreshClasses(),
             loadReports().catch(error => { reports.innerHTML = tools.notice(error.message, true); })
         ]);
+        return refreshClasses;
     }
 
     window.classTools = { classFields, classData, attachmentData, mountCatalog, mountClass, mountVideos, mountAdmin, playVideo, confirmAction };

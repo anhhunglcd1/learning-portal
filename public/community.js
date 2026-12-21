@@ -15,8 +15,8 @@
     }
 
     function canRender(parts) {
-        const [page, id] = route(parts);
-        return ['profile', 'messages', 'notifications'].includes(page) || (page === 'admin' && id === 'users');
+        const [page] = route(parts);
+        return ['profile', 'messages', 'notifications'].includes(page);
     }
 
     function schedule(panel, action) {
@@ -313,14 +313,14 @@
         schedule(panel, () => extended ? null : load());
     }
 
-    async function admin(panel, tools) {
+    function mountAdminUsers(panel, tools, onAccountsChanged) {
         const { api, escapeHtml: esc, feedback, bindForm, notice, openDialog, runAction, user } = tools;
-        if (user.role !== 'admin') {
+        if (user?.role !== 'admin') {
             panel.innerHTML = notice('Trang này dành cho quản trị viên.', true);
             return;
         }
-        panel.innerHTML = `<div class="page-heading"><h1>Quản lý tài khoản</h1></div>
-            <div class="stack">
+        panel.innerHTML = `<div class="stack">
+            <h2 id="admin-accounts-heading">Quản lý tài khoản</h2>
             <div class="actions" role="group" aria-label="Nhóm tài khoản">
                 <button class="button" type="button" data-user-group="staff" aria-pressed="true" aria-controls="account-results">Giáo viên &amp; quản trị</button>
                 <button class="button secondary" type="button" data-user-group="students" aria-pressed="false" aria-controls="account-results">Học sinh</button>
@@ -329,7 +329,7 @@
                 <label>Tên, email hoặc mã người dùng <input type="search" name="q" maxlength="100"></label>
                 <div><button class="button secondary" type="submit">Tìm kiếm</button></div>${feedback}
             </form></section>
-            <section class="panel stack"><div id="account-results" data-users></div><div><button class="button secondary" type="button" data-next hidden>Tải thêm</button></div>${feedback}</section></div>`;
+            <section class="panel stack"><div id="account-results" data-users>${notice('Đang tải tài khoản…')}</div><div><button class="button secondary" type="button" data-next hidden>Tải thêm</button></div>${feedback}</section></div>`;
         const groups = panel.querySelectorAll('[data-user-group]');
         const search = panel.querySelector('[data-search]');
         const list = panel.querySelector('[data-users]');
@@ -367,6 +367,11 @@
             if (append) list.insertAdjacentHTML('beforeend', rows);
             else list.innerHTML = rows || notice('Không tìm thấy tài khoản trong nhóm này.');
         }
+
+        function refreshAccounts() {
+            return load().catch(error => { list.innerHTML = notice(error.message, true); });
+        }
+
         groups.forEach(button => button.addEventListener('click', () => {
             const selected = button.dataset.userGroup;
             if (selected === group) return;
@@ -380,7 +385,7 @@
             list.innerHTML = notice('Đang tải tài khoản…');
             status.textContent = '';
             status.classList.remove('error');
-            load().catch(error => { list.innerHTML = notice(error.message, true); });
+            refreshAccounts();
         }));
         bindForm(search, async data => {
             query = data.get('q').trim();
@@ -414,7 +419,7 @@
                     status.textContent = `Đã chuyển vai trò thành ${labels[role].toLowerCase()}.`
                         + (transferredClasses > 0 ? ` Đã chuyển ${transferredClasses} lớp sang cho bạn quản lý.` : '');
                     try {
-                        await load();
+                        await Promise.all([load(), onAccountsChanged?.(transferredClasses)]);
                     } catch (error) {
                         status.textContent += ' ' + error.message;
                         status.classList.add('error');
@@ -429,18 +434,20 @@
                 bindForm(dialog.querySelector('form'), async data => {
                     await api(endpoint + '/teacher-application', 'POST', { approve: false, reason: data.get('reason') });
                     dialog.closest('dialog').close();
-                    await load();
+                    await Promise.all([load(), onAccountsChanged?.()]);
                 });
                 return;
             }
             runAction(button, async () => {
-                if (button.hasAttribute('data-approve')) await api(endpoint + '/teacher-application', 'POST', { approve: true });
+                const approve = button.hasAttribute('data-approve');
+                if (approve) await api(endpoint + '/teacher-application', 'POST', { approve: true });
                 else await api(endpoint + '/status', 'PUT', { active: button.dataset.active === 'true' });
-                await load();
+                await Promise.all([load(), approve && onAccountsChanged?.()]);
             }, status);
         });
         next.addEventListener('click', () => runAction(next, () => load(true), status));
-        await load();
+        refreshAccounts();
+        return refreshAccounts;
     }
 
     async function render(panel, parts, tools) {
@@ -453,8 +460,7 @@
         if (page === 'profile') await profile(panel, id, tools);
         if (page === 'messages') await messages(panel, id, tools);
         if (page === 'notifications') await notifications(panel, tools);
-        if (page === 'admin' && id === 'users') await admin(panel, tools);
     }
 
-    window.community = { canRender, render };
+    window.community = { canRender, render, mountAdminUsers };
 })();

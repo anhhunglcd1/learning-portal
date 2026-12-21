@@ -41,7 +41,8 @@ function formatDate(value) {
 
 function currentRoute() {
     const parts = location.hash.slice(1).split('/').map(decodeURIComponent);
-    const [page, id = ''] = parts;
+    const [route, id = ''] = parts;
+    const page = route === 'admin' && id === 'users' ? 'quan-tri' : route;
     return { page, id, parts };
 }
 
@@ -678,25 +679,54 @@ async function renderAdmin(panel) {
         panel.innerHTML = notice('Trang này dành cho quản trị viên.', true);
         return;
     }
-    const { teachers } = await api('/admin/teachers');
     panel.innerHTML = `<div class="page-heading"><h1>Quản trị</h1></div>
         <div class="actions admin-links">
-            <a class="button secondary" href="#admin/users">Người dùng</a>
+            <button class="button secondary" type="button" data-admin-users aria-controls="admin-accounts">Người dùng</button>
             <button class="button" type="button" data-create>Tạo lớp</button>
         </div>
-        <h2>Duyệt giáo viên</h2>
-        ${teachers.length ? `<div class="panel">${teachers.map((teacher) => `<div class="list-row">
-            <div><h3>${escapeHtml(fullName(teacher))}</h3><p class="meta">${escapeHtml(teacher.email)}</p>${feedback}</div>
-            <button class="button" type="button" data-approve="${escapeHtml(teacher.id)}">Phê duyệt</button>
-        </div>`).join('')}</div>` : notice('Không có tài khoản giáo viên chờ duyệt.')}`;
-    panel.querySelector('[data-create]').addEventListener('click', () => showClassForm());
-    panel.querySelectorAll('[data-approve]').forEach((button) => {
-        button.addEventListener('click', () => runAction(button, async () => {
-            await api('/admin/users/' + encodeURIComponent(button.dataset.approve) + '/teacher-application', 'POST', { approve: true });
-            render();
-        }, button.parentElement.querySelector('.feedback')));
+        <section id="admin-accounts" aria-labelledby="admin-accounts-heading"></section>
+        <section class="class-admin">
+            <h2>Duyệt giáo viên</h2>
+            <div data-pending-teachers>${notice('Đang tải giáo viên chờ duyệt…')}</div>
+        </section>`;
+
+    const tools = featureTools();
+    const accounts = panel.querySelector('#admin-accounts');
+    const pendingTeachers = panel.querySelector('[data-pending-teachers]');
+    const classAdmin = window.classTools.mountAdmin(panel, tools);
+    const refreshAccounts = window.community.mountAdminUsers(accounts, tools, (transferredClasses = 0) => Promise.all([
+        loadPendingTeachers(),
+        transferredClasses > 0 && classAdmin.then(refreshClasses => refreshClasses())
+    ]));
+    panel.querySelector('[data-admin-users]').addEventListener('click', () => {
+        accounts.querySelector('[data-user-group][aria-pressed="true"]').focus({ preventScroll: true });
     });
-    await window.classTools.mountAdmin(panel, featureTools());
+    panel.querySelector('[data-create]').addEventListener('click', () => showClassForm());
+    pendingTeachers.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-approve]');
+        if (!button) return;
+        runAction(button, async () => {
+            await api('/admin/users/' + encodeURIComponent(button.dataset.approve) + '/teacher-application', 'POST', { approve: true });
+            await Promise.all([refreshAccounts(), loadPendingTeachers()]);
+        }, button.parentElement.querySelector('.feedback'));
+    });
+
+    let latestTeacherLoad = 0;
+    async function loadPendingTeachers() {
+        const request = ++latestTeacherLoad;
+        try {
+            const { teachers } = await api('/admin/teachers');
+            if (request !== latestTeacherLoad) return;
+            pendingTeachers.innerHTML = teachers.length ? `<div class="panel">${teachers.map((teacher) => `<div class="list-row">
+                <div><h3>${escapeHtml(fullName(teacher))}</h3><p class="meta">${escapeHtml(teacher.email)}</p>${feedback}</div>
+                <button class="button" type="button" data-approve="${escapeHtml(teacher.id)}">Phê duyệt</button>
+            </div>`).join('')}</div>` : notice('Không có tài khoản giáo viên chờ duyệt.');
+        } catch (error) {
+            if (request === latestTeacherLoad) pendingTeachers.innerHTML = notice(error.message, true);
+        }
+    }
+
+    await Promise.all([loadPendingTeachers(), classAdmin]);
 }
 
 async function render() {
