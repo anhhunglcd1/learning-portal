@@ -581,17 +581,23 @@ function feedPost(post, canWrite) {
     </article>`;
 }
 
-async function renderClass(panel, id, section) {
+async function renderClass(panel, id, section, chapterId) {
     const result = await api('/classes/' + encodeURIComponent(id));
     const item = result.class;
     const basePath = '/classes/' + encodeURIComponent(item.id);
     const canManage = item.owns || user?.role === 'admin';
     const canEditExams = canManage && item.active;
-    const canWrite = item.owns || item.joined;
-    const canRead = canManage || canWrite;
-    const canViewVideos = canRead && item.active;
+    const canRead = canManage || item.joined;
+    const canWrite = item.active && (item.owns || item.joined);
     const canManageChapters = user?.role === 'admin' || (user?.role === 'teacher' && item.owns);
     const canViewChapters = item.active && (canManageChapters || (user?.role === 'student' && item.joined));
+    const sections = [
+        ['chapters', 'Chương học'], ['discussion', 'Thảo luận'], ['exams', 'Bài kiểm tra'], ['reviews', 'Đánh giá lớp']
+    ];
+    const requestedSection = section === 'videos' ? 'chapters' : section;
+    const initialSection = sections.some(([name]) => name === requestedSection)
+        ? requestedSection : canViewChapters ? 'chapters' : 'discussion';
+    let selectedChapter = initialSection === 'exams' ? chapterId : undefined;
     panel.innerHTML = `
         <a class="back-link" href="#kham-pha">← Khám phá lớp học</a>
         <section class="page-heading class-heading">
@@ -606,31 +612,24 @@ async function renderClass(panel, id, section) {
             </div>
         </section>
         <div class="class-workspace">
-        <aside class="class-rail" aria-label="Điều hướng trong lớp">
-            <p>Trong lớp</p>
-            ${canViewChapters ? '<button type="button" data-class-jump="chapters" aria-pressed="false">Chương học</button>' : ''}
-            ${canViewVideos ? '<button type="button" data-class-jump="videos" aria-pressed="false">Video bài học</button>' : ''}
-            <button type="button" data-class-jump="discussion" aria-pressed="true">Thảo luận</button>
-            <button type="button" data-class-jump="exams" aria-pressed="false">Bài kiểm tra</button>
-            ${item.active ? '<button type="button" data-class-jump="reviews" aria-pressed="false">Đánh giá lớp</button>' : ''}
-        </aside>
-        <div class="class-layout">
-            <div class="stack">
-                ${canViewChapters ? `<section class="stack class-section" data-class-area="chapters" tabindex="-1" aria-labelledby="class-chapters-title">
+            <div class="class-rail" role="tablist" aria-label="Trong lớp" aria-orientation="vertical">
+                <p aria-hidden="true">Trong lớp</p>
+                ${sections.map(([name, label]) => `<button id="class-tab-${name}" type="button" role="tab"
+                    data-class-tab="${name}" aria-controls="class-area-${name}"
+                    aria-selected="${name === initialSection}" tabindex="${name === initialSection ? 0 : -1}">${label}</button>`).join('')}
+            </div>
+            <div class="class-content">
+                <section class="stack class-section" id="class-area-chapters" data-class-area="chapters" role="tabpanel"
+                    aria-labelledby="class-tab-chapters" tabindex="0" ${initialSection === 'chapters' ? '' : 'hidden'}>
                     <div class="actions">
-                        <h2 id="class-chapters-title">Chương học</h2>
-                        ${canManageChapters ? '<button class="button secondary" type="button" data-chapter-add>Tạo chương</button>' : ''}
+                        <h2>Chương học</h2>
+                        ${canViewChapters && canManageChapters ? '<button class="button secondary" type="button" data-chapter-add>Tạo chương</button>' : ''}
                     </div>
-                    <div class="stack" data-chapter-list>${notice('Đang tải chương học…')}</div>
-                </section>` : ''}
-                ${canViewVideos ? `<section class="stack class-section" data-class-area="videos" tabindex="-1" aria-labelledby="class-videos-title">
-                    <div class="actions">
-                        <h2 id="class-videos-title">Video bài học</h2>
-                        ${user?.role === 'admin' ? '<button class="button secondary" type="button" data-video-add>Thêm video</button>' : ''}
-                    </div>
-                    <div class="stack" data-video-list>${notice('Đang tải video…')}</div>
-                </section>` : ''}
-                <section class="stack class-section" data-class-area="discussion" tabindex="-1">
+                    <div class="stack" data-chapter-list>${notice(!item.active ? 'Lớp học đang khóa.' :
+                        canViewChapters ? 'Đang tải chương học…' : 'Tham gia lớp để xem chương học.')}</div>
+                </section>
+                <section class="stack class-section" id="class-area-discussion" data-class-area="discussion" role="tabpanel"
+                    aria-labelledby="class-tab-discussion" tabindex="0" ${initialSection === 'discussion' ? '' : 'hidden'}>
                     <h2>Thảo luận</h2>
                     ${canWrite ? `<form class="panel stack" data-new-post>
                         <label>Bài đăng mới <textarea name="body" maxlength="500" required></textarea></label>
@@ -640,15 +639,17 @@ async function renderClass(panel, id, section) {
                     ${canRead ? result.posts.map((post) => feedPost(post, canWrite)).join('') || notice('Lớp chưa có bài đăng.')
                         : notice('Tham gia lớp để xem bài đăng và bình luận.')}
                 </section>
-            </div>
-            <section class="stack">
-                <div class="stack class-section" data-class-area="exams" tabindex="-1">
+                <section class="stack class-section" id="class-area-exams" data-class-area="exams" role="tabpanel"
+                    aria-labelledby="class-tab-exams" tabindex="0" ${initialSection === 'exams' ? '' : 'hidden'}>
                     <div class="actions"><h2>Bài kiểm tra</h2>
-                    ${canEditExams ? '<button class="button secondary" type="button" data-exam-create>Tạo bài</button>' : ''}</div>
+                    ${canEditExams ? '<button class="button secondary" type="button" data-exam-create>Tạo bài trắc nghiệm</button>' : ''}</div>
                     <div data-exam-list>${notice(canRead ? 'Đang tải bài kiểm tra…' : 'Tham gia lớp để xem bài kiểm tra.')}</div>
-                </div>
-            </section>
-        </div>
+                </section>
+                <section class="class-section" id="class-area-reviews" data-class-area="reviews" role="tabpanel"
+                    aria-labelledby="class-tab-reviews" tabindex="0" ${initialSection === 'reviews' ? '' : 'hidden'}>
+                    ${!item.active ? notice('Lớp học đang khóa.') : ''}
+                </section>
+            </div>
         </div>`;
     panel.querySelector('[data-edit]')?.addEventListener('click', () => showClassForm(item));
     const join = panel.querySelector('[data-join]');
@@ -667,32 +668,88 @@ async function renderClass(panel, id, section) {
         });
     }
     const tools = featureTools();
-    panel.querySelector('[data-exam-create]')?.addEventListener('click', () => window.examTools.showForm(tools, basePath));
-    await window.classTools.mountClass(panel, item, result.posts, tools);
-    const reviews = panel.querySelector('[data-class-reviews]')?.closest('section');
-    if (reviews) {
-        reviews.dataset.classArea = 'reviews';
-        reviews.tabIndex = -1;
-        reviews.classList.add('class-section');
-    }
-    const jumps = panel.querySelectorAll('[data-class-jump]');
-    for (const jump of jumps) {
-        jump.addEventListener('click', () => {
-            const target = panel.querySelector('[data-class-area="' + jump.dataset.classJump + '"]');
-            if (!target) return;
-            jumps.forEach((button) => button.setAttribute('aria-pressed', String(button === jump)));
-            target.focus({ preventScroll: true });
-            target.scrollIntoView({ block: 'start' });
+    window.classTools.mountClass(panel, item, result.posts, tools);
+
+    let chapterOptions;
+    function getChapterOptions() {
+        if (!canViewChapters) return undefined;
+        chapterOptions ??= api(basePath + '/chapters').then(result => result.chapters).catch(() => {
+            chapterOptions = undefined;
         });
+        return chapterOptions;
     }
-    if (section === 'chapters' || section === 'videos') {
-        panel.querySelector('[data-class-jump="' + section + '"]')?.click();
+
+    const tabList = panel.querySelector('.class-rail');
+    const tabs = [...tabList.querySelectorAll('[data-class-tab]')];
+    const areas = Object.fromEntries([...panel.querySelectorAll('[data-class-area]')].map(area => [area.dataset.classArea, area]));
+    const loaded = new Set();
+    const examList = panel.querySelector('[data-exam-list]');
+    let activeSection = initialSection;
+
+    function loadSection(name) {
+        if (loaded.has(name)) return;
+        loaded.add(name);
+        if (name === 'chapters' && canViewChapters) {
+            return window.classChapters.mount(areas.chapters, item, tools, {
+                onChaptersLoaded: chapters => {
+                    chapterOptions = chapters;
+                    loaded.delete('exams');
+                    if (activeSection === 'exams') loadSection('exams');
+                },
+                onCreateExam: canEditExams ? chapter => showExamForm(chapter.id, true) : undefined,
+                onViewExams: chapter => activate('exams', chapter.id, true)
+            });
+        }
+        if (name === 'reviews' && item.active) return window.classTools.mountReviews(areas.reviews, item, tools);
+        if (name === 'exams' && canRead) {
+            const list = document.createElement('div');
+            list.className = 'stack';
+            list.innerHTML = notice('Đang tải bài kiểm tra…');
+            examList.replaceChildren(list);
+            return window.examTools.renderList(tools, list, basePath, canManage, canEditExams, getChapterOptions(), selectedChapter);
+        }
     }
-    await Promise.all([
-        canViewChapters && window.classChapters.mount(panel, item, tools),
-        canViewVideos && window.classTools.mountVideos(panel, item, tools),
-        canRead && window.examTools.renderList(tools, panel.querySelector('[data-exam-list]'), basePath, canManage, canEditExams)
-    ]);
+
+    async function activate(name, filter, focusTab = false) {
+        if (name === 'exams' && (activeSection !== name || filter !== selectedChapter)) {
+            loaded.delete('exams');
+            selectedChapter = filter;
+        }
+        activeSection = name;
+        for (const tab of tabs) {
+            const selected = tab.dataset.classTab === name;
+            tab.setAttribute('aria-selected', String(selected));
+            tab.tabIndex = selected ? 0 : -1;
+            areas[tab.dataset.classTab].hidden = !selected;
+            if (selected && focusTab) tab.focus();
+        }
+        const hash = '#lop/' + encodeURIComponent(id) + '/' + name + (filter ? '/' + encodeURIComponent(filter) : '');
+        history.replaceState(history.state, '', hash);
+        await loadSection(name);
+    }
+
+    function showExamForm(chapter, fromChapter = false) {
+        const examTools = fromChapter ? {
+            ...tools,
+            render: savedChapter => activate('exams', savedChapter || undefined, true)
+        } : tools;
+        return window.examTools.showForm(examTools, basePath, undefined, getChapterOptions(), chapter);
+    }
+    panel.querySelector('[data-exam-create]')?.addEventListener('click', () => showExamForm(selectedChapter));
+    tabs.forEach(tab => tab.addEventListener('click', () => activate(tab.dataset.classTab)));
+    tabList.addEventListener('keydown', event => {
+        const index = tabs.indexOf(event.target);
+        if (index < 0) return;
+        let next;
+        if (event.key === 'ArrowDown' || event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+        if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+        if (event.key === 'Home') next = 0;
+        if (event.key === 'End') next = tabs.length - 1;
+        if (next === undefined) return;
+        event.preventDefault();
+        activate(tabs[next].dataset.classTab, undefined, true);
+    });
+    await loadSection(initialSection);
 }
 
 async function renderAdmin(panel) {
@@ -797,7 +854,7 @@ async function render() {
         const { page, id, parts } = currentRoute();
         if (page === 'lop' || page === 'thi' || page === 'quan-tri') {
             panel.innerHTML = notice('Đang tải…');
-            if (page === 'lop') await renderClass(panel, id, parts[2]);
+            if (page === 'lop') await renderClass(panel, id, parts[2], parts[3]);
             if (page === 'thi') {
                 if (!user) renderLoginPrompt(panel, 'Đăng nhập để làm bài kiểm tra.');
                 else await window.examTools.renderAttempt(featureTools(), panel, id);

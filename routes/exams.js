@@ -166,6 +166,23 @@ async function saveQuestions(database, examId, questions) {
     );
 }
 
+async function saveExamChapter(database, examId, classId, chapterId) {
+    if (chapterId === undefined) return;
+    if (chapterId === null) {
+        await database.execute('DELETE FROM ExamChapter WHERE Ma_Phong = ?', [examId]);
+        return;
+    }
+    if (typeof chapterId !== 'string' || !/^[a-f0-9]{16}$/.test(chapterId)) {
+        throw requestError(400, 'Chương học không hợp lệ.');
+    }
+    const [[chapter]] = await database.execute(
+        'SELECT Id FROM ClassChapter WHERE Id = ? AND Ma_Lop = ? FOR SHARE', [chapterId, classId]);
+    if (!chapter) throw requestError(400, 'Chương học không thuộc lớp này hoặc đã bị xóa.');
+    await database.execute(
+        `INSERT INTO ExamChapter (Ma_Phong, ChapterId) VALUES (?, ?) AS incoming
+         ON DUPLICATE KEY UPDATE ChapterId = incoming.ChapterId`, [examId, chapter.Id]);
+}
+
 const attemptSelect = `
     SELECT a.Ma_ND AS studentId, a.Lan_Thu AS attemptNumber,
            DATE_FORMAT(UTC_TIMESTAMP(6), '${sqlDate}') AS serverNow,
@@ -298,6 +315,7 @@ function createExams(pool, { requireUser }) {
         }
         const [exams] = await pool.execute(
             `SELECT p.Ma_Phong AS id, p.Ten_Phong AS title, p.Thoi_Luong AS durationMinutes, p.Luot_Thi AS attemptLimit,
+                    ch.Id AS chapterId, ch.Title AS chapterTitle,
                     DATE_FORMAT(p.Ngay_Mo, '${sqlDate}') AS opensAt, DATE_FORMAT(p.Ngay_Dong, '${sqlDate}') AS closesAt,
                     p.Ngay_Mo <= UTC_TIMESTAMP(6) AND UTC_TIMESTAMP(6) < p.Ngay_Dong AS isOpen,
                     p.Mat_Khau IS NOT NULL AND p.Mat_Khau <> '' AS requiresPassword,
@@ -308,6 +326,8 @@ function createExams(pool, { requireUser }) {
                     EXISTS (SELECT 1 FROM ThoiGianLamBai AS t
                             WHERE t.Ma_Phong = p.Ma_Phong AND t.Ma_ND = ? AND t.Ket_Thuc IS NOT NULL) AS attempted
              FROM PhongThi AS p
+             LEFT JOIN ExamChapter AS link ON link.Ma_Phong = p.Ma_Phong
+             LEFT JOIN ClassChapter AS ch ON ch.Id = link.ChapterId AND ch.Ma_Lop = p.Ma_Lop
              LEFT JOIN ThoiGianLamBai AS a ON a.Ma_Phong = p.Ma_Phong AND a.Ma_ND = ?
                AND a.Lan_Thu = (SELECT MAX(t.Lan_Thu) FROM ThoiGianLamBai AS t WHERE t.Ma_Phong = p.Ma_Phong AND t.Ma_ND = a.Ma_ND)
              LEFT JOIN BiCamThi AS b ON b.Ma_Phong = p.Ma_Phong AND b.Ma_ND = ?
@@ -338,6 +358,7 @@ function createExams(pool, { requireUser }) {
                 [id, req.params.id, settings.title, settings.opensAt, settings.closesAt, settings.password,
                     settings.limit, settings.review, settings.duration]
             );
+            await saveExamChapter(connection, id, req.params.id, req.body?.chapterId);
             await saveQuestions(connection, id, questions);
             const [members] = await connection.execute('SELECT Ma_ND AS id FROM HocSinhThuocLop WHERE Ma_Lop = ?', [req.params.id]);
             for (const member of members) {
@@ -351,7 +372,12 @@ function createExams(pool, { requireUser }) {
         const payload = await inTransaction(pool, async (connection) => {
             const exam = await getExam(connection, req.params.id, req.user.id, true);
             requireManager(exam, req.user);
-            return { exam: { ...publicExam(exam), hasAttempts: Boolean(exam.hasAttempts) },
+            const [[chapter]] = await connection.execute(
+                `SELECT ch.Id AS chapterId, ch.Title AS chapterTitle
+                 FROM ExamChapter AS link JOIN ClassChapter AS ch ON ch.Id = link.ChapterId
+                 WHERE link.Ma_Phong = ? AND ch.Ma_Lop = ?`, [exam.id, exam.classId]);
+            return { exam: { ...publicExam(exam), hasAttempts: Boolean(exam.hasAttempts),
+                chapterId: chapter?.chapterId ?? null, chapterTitle: chapter?.chapterTitle ?? null },
                 questions: await getQuestions(connection, exam.id) };
         });
         res.json(payload);
@@ -368,6 +394,7 @@ function createExams(pool, { requireUser }) {
                 settings.limit < exam.attemptLimit || (exam.closed && settings.closesAt.getTime() !== Date.parse(exam.closesAt)))) {
                 throw requestError(409, 'Đã có bài làm. Bạn có thể tăng số lượt hoặc gia hạn bài đang mở.');
             }
+            await saveExamChapter(connection, exam.id, exam.classId, req.body?.chapterId);
             await connection.execute(
                 `UPDATE PhongThi SET Ten_Phong = ?, Ngay_Mo = ?, Ngay_Dong = ?, Mat_Khau = ?, Luot_Thi = ?, Xem_Lai = ?, Thoi_Luong = ?
                  WHERE Ma_Phong = ?`,

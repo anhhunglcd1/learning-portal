@@ -20,7 +20,7 @@
         </li>`;
     }
 
-    async function mount(panel, item, tools) {
+    async function mount(panel, item, tools, { onCreateExam, onViewExams, onChaptersLoaded } = {}) {
         const list = panel.querySelector('[data-chapter-list]');
         if (!list) return;
         const { api, escapeHtml, feedback, bindForm, notice, openDialog } = tools;
@@ -93,16 +93,24 @@
             card.innerHTML = `<div class="chapter-heading">
                 <h3>${title}</h3>
                 ${canManage ? `<div class="actions">
-                    <button class="button secondary" type="button" data-material-add aria-label="Thêm tài liệu vào chương: ${title}">Thêm tài liệu</button>
+                    <button class="button secondary" type="button" data-material-add aria-label="Thêm PDF hoặc video vào chương: ${title}">Thêm tài liệu</button>
                     <button class="button text" type="button" data-chapter-edit aria-label="Sửa chương: ${title}">Sửa</button>
                     <button class="button text" type="button" data-chapter-remove aria-label="Xóa chương: ${title}">Xóa</button>
                 </div>` : ''}
             </div>
             ${materials.length ? `<ul class="chapter-materials">${materials.map(material =>
                 materialRow(material, materialsPath, canManage, escapeHtml)).join('')}</ul>`
-                : '<p class="meta">Chương chưa có tài liệu.</p>'}`;
+                : '<p class="meta">Chương chưa có tài liệu.</p>'}
+            ${onViewExams || (canManage && onCreateExam) ? `<div class="actions">
+                ${onViewExams ? `<button class="button secondary" type="button" data-chapter-exams
+                    aria-label="Xem bài kiểm tra của chương: ${title}">Bài kiểm tra của chương</button>` : ''}
+                ${canManage && onCreateExam ? `<button class="button text" type="button" data-chapter-exam-create
+                    aria-label="Tạo bài kiểm tra cho chương: ${title}">Tạo bài kiểm tra</button>` : ''}
+            </div>` : ''}`;
             card.querySelector('[data-material-add]')?.addEventListener('click', () => materialForm(materialsPath));
             card.querySelector('[data-chapter-edit]')?.addEventListener('click', () => chapterForm(chapter));
+            card.querySelector('[data-chapter-exams]')?.addEventListener('click', () => onViewExams(chapter));
+            card.querySelector('[data-chapter-exam-create]')?.addEventListener('click', () => onCreateExam(chapter));
             card.querySelector('[data-chapter-remove]')?.addEventListener('click', () => confirmAction(
                 'Xóa chương', `Bạn muốn xóa chương “${chapter.title}” và toàn bộ tài liệu trong chương này?`,
                 'Xóa chương', () => api(path, 'DELETE'), tools, loadChapters
@@ -126,6 +134,7 @@
                 if (request !== latestLoad || !list.isConnected) return;
                 if (chapters.length) list.replaceChildren(...chapters.map(chapterCard));
                 else list.innerHTML = notice('Lớp chưa có chương học.');
+                onChaptersLoaded?.(chapters);
             } catch (error) {
                 if (request === latestLoad && list.isConnected) list.innerHTML = notice(error.message, true);
             }

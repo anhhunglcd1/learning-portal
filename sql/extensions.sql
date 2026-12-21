@@ -88,3 +88,10 @@ CREATE TABLE IF NOT EXISTS ChapterMaterial (
         OR (MaterialType = 'video' AND YouTubeId IS NOT NULL AND FileName IS NULL AND FileContent IS NULL)
     )
 ) ENGINE = InnoDB;
+
+CREATE TABLE IF NOT EXISTS ExamChapter (
+    Ma_Phong CHAR(15) PRIMARY KEY,
+    ChapterId CHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    FOREIGN KEY (Ma_Phong) REFERENCES PhongThi (Ma_Phong) ON DELETE CASCADE,
+    FOREIGN KEY (ChapterId) REFERENCES ClassChapter (Id) ON DELETE CASCADE
+) ENGINE = InnoDB;

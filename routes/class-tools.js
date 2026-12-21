@@ -10,7 +10,7 @@ module.exports = function registerClassTools(router, pool, { requireUser, getCla
     }
 
     registerClassChapters(router, pool, { requireUser, getClass, inTransaction, cleanText, fail })
-    registerClassVideos(router, pool, { requireUser, requireAdmin, getClass, cleanText, fail })
+    registerClassVideos(router, pool, { requireUser, getClass, fail })
 
     function manages(room, user) {
         return room.ownerId === user.id || user.role === 'admin'

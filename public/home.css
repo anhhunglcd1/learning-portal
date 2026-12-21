@@ -312,19 +312,17 @@
 }
 
 .class-rail button:hover,
-.class-rail button[aria-pressed='true'] {
+.class-rail button[aria-selected='true'] {
     background: var(--surface);
     color: var(--ink);
 }
 
-.class-rail button[aria-pressed='true'] {
+.class-rail button[aria-selected='true'] {
     box-shadow: inset 3px 0 var(--mint);
     font-weight: 600;
 }
 
-.class-section {
-    scroll-margin-top: 88px;
-}
+.class-content { min-width: 0; }
 
 @media (max-width: 1023px) {
     .hero-copy h1 { font-size: 56px; }
@@ -398,7 +396,7 @@
 
     .class-rail {
         position: static;
-        grid-template-columns: repeat(3, minmax(0, max-content));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         padding: 0 0 8px;
         border-right: 0;
         border-bottom: 1px solid var(--line);

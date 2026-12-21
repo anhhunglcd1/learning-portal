@@ -13,17 +13,31 @@
         return attempt.score ? `${attempt.score.correct}/${attempt.score.total} câu đúng` : attemptLabels[attempt.status];
     }
 
-    async function showForm(tools, basePath, examId) {
+    async function showForm(tools, basePath, examId, chapters, chapterId) {
         const { api, escapeHtml, notice, openDialog, bindForm, feedback, render } = tools;
-        const title = examId ? 'Chỉnh sửa bài kiểm tra' : 'Tạo bài kiểm tra';
-        let initial;
+        const title = examId ? 'Chỉnh sửa bài kiểm tra' : 'Tạo bài kiểm tra trắc nghiệm';
+        const currentPage = location.hash;
+        let initial, chapterList;
         try {
-            if (examId) initial = await api(route(examId) + '/manage');
+            [initial, chapterList] = await Promise.all([
+                examId ? api(route(examId) + '/manage') : undefined,
+                Promise.resolve(chapters).catch(() => undefined)
+            ]);
         } catch (error) {
-            openDialog(title, notice(error.message, true));
+            if (location.hash === currentPage) openDialog(title, notice(error.message, true));
             return;
         }
+        if (location.hash !== currentPage) return;
         const exam = initial?.exam;
+        const selectedChapter = (exam ? exam.chapterId : chapterId) ?? '';
+        const chapterChoices = [...(chapterList ?? [])];
+        if (!examId && chapterId && !chapterChoices.some(chapter => chapter.id === chapterId)) {
+            openDialog(title, notice('Không tìm thấy chương học để tạo bài kiểm tra.', true));
+            return;
+        }
+        if (exam?.chapterTitle && selectedChapter && !chapterChoices.some(chapter => chapter.id === selectedChapter)) {
+            chapterChoices.push({ id: selectedChapter, title: exam.chapterTitle });
+        }
         const frozen = Boolean(exam?.hasAttempts);
         const duration = exam?.durationMinutes ?? 15;
         const opensAt = localDate(exam?.opensAt ?? new Date());
@@ -31,6 +45,11 @@
         const content = openDialog(title, `
             <form class="stack">
                 <label>Tên bài <input name="title" maxlength="50" required value="${escapeHtml(exam?.title)}"></label>
+                ${chapterChoices.length ? `<label>Chương học <select name="chapterId">
+                    <option value="">Bài kiểm tra chung</option>
+                    ${chapterChoices.map(chapter => `<option value="${escapeHtml(chapter.id)}"
+                        ${chapter.id === selectedChapter ? 'selected' : ''}>${escapeHtml(chapter.title)}</option>`).join('')}
+                </select></label>` : ''}
                 <div class="field-row">
                     <label>Mở lúc <input name="opensAt" type="datetime-local" required value="${opensAt}" ${frozen ? 'disabled' : ''}></label>
                     <label>Đóng lúc <input name="closesAt" type="datetime-local" required value="${closesAt}" ${frozen && exam.closed ? 'disabled' : ''}></label>
@@ -104,6 +123,7 @@
             const body = {
                 title: data.get('title'), attemptLimit: Number(data.get('attemptLimit')), allowReview: data.has('allowReview')
             };
+            if (data.has('chapterId')) body.chapterId = data.get('chapterId') || null;
             if (!frozen) body.durationMinutes = Number(data.get('durationMinutes'));
             if (!exam || data.has('opensAt') && data.get('opensAt') !== opensAt) body.opensAt = new Date(data.get('opensAt')).toISOString();
             if (!exam || data.has('closesAt') && data.get('closesAt') !== closesAt) body.closesAt = new Date(data.get('closesAt')).toISOString();
@@ -126,35 +146,64 @@
                 });
             }
             await api(exam ? route(examId) + '/manage' : basePath + '/exams', exam ? 'PATCH' : 'POST', body);
+            if (!form.isConnected) return;
             closeDialog(content);
-            render();
+            if (location.hash === currentPage) render(body.chapterId);
         });
     }
 
-    async function renderList(tools, list, basePath, canManage, canEdit) {
+    async function renderList(tools, list, basePath, canManage, canEdit, chapters, selectedChapterId) {
         const { api, escapeHtml, formatDate, notice } = tools;
         try {
-            const { exams } = await api(basePath + '/exams');
-            list.innerHTML = exams.length ? `<div class="panel">${exams.map((exam) => {
-                const id = escapeHtml(exam.id);
-                const examLink = '#thi/' + encodeURIComponent(exam.id);
-                return `<article class="list-row">
-                    <div>
-                        <h3>${escapeHtml(exam.title)}</h3>
-                        <p class="meta">${exam.durationMinutes} phút · ${exam.attemptLimit} lượt${exam.requiresPassword ? ' · Có mật khẩu' : ''}</p>
-                        <p class="meta">${escapeHtml(formatDate(exam.opensAt))} – ${escapeHtml(formatDate(exam.closesAt))}</p>
-                        ${exam.banned ? '<span class="pill">Bị cấm thi</span>' : ''}
-                    </div>
-                    <div class="actions">
-                        ${canEdit ? `<button class="button secondary" type="button" data-edit-exam="${id}">Sửa</button>` : ''}
-                        ${canManage ? `<button class="button secondary" type="button" data-exam-results="${id}">Kết quả</button>` : ''}
-                        ${exam.canStart ? `<a class="button secondary" href="${examLink}">Làm bài</a>` : ''}
-                        ${!canManage && exam.usedAttempts ? `<a class="button text" href="${examLink}">Lịch sử</a>` : ''}
-                    </div>
-                </article>`;
-            }).join('')}</div>` : notice('Lớp chưa có bài kiểm tra.');
+            const [{ exams }, chapterList] = await Promise.all([
+                api(basePath + '/exams'),
+                Promise.resolve(chapters).catch(() => undefined)
+            ]);
+            const groups = new Map((chapterList ?? []).map(({ id, title }) => [id, { title, exams: [] }]));
+            const general = { title: 'Bài kiểm tra chung', exams: [] };
+            for (const exam of exams) {
+                if (!exam.chapterId) {
+                    general.exams.push(exam);
+                    continue;
+                }
+                if (!groups.has(exam.chapterId)) {
+                    groups.set(exam.chapterId, { title: exam.chapterTitle || 'Chương học', exams: [] });
+                }
+                groups.get(exam.chapterId).exams.push(exam);
+            }
+            const selectedGroup = groups.get(selectedChapterId);
+            const visibleGroups = selectedChapterId
+                ? (selectedGroup ? [selectedGroup] : [])
+                : [...groups.values(), general].filter(group => group.exams.length);
+            const examGroups = visibleGroups.length ? `<div class="stack">${visibleGroups.map(group => `
+                <section class="stack exam-group">
+                    <h3>${escapeHtml(group.title)}</h3>
+                    ${group.exams.length ? `<div class="panel">${group.exams.map(exam => {
+                        const id = escapeHtml(exam.id);
+                        const examLink = '#thi/' + encodeURIComponent(exam.id);
+                        return `<article class="list-row">
+                            <div>
+                                <h4>${escapeHtml(exam.title)}</h4>
+                                <p class="meta">${exam.durationMinutes} phút · ${exam.attemptLimit} lượt${exam.requiresPassword ? ' · Có mật khẩu' : ''}</p>
+                                <p class="meta">${escapeHtml(formatDate(exam.opensAt))} – ${escapeHtml(formatDate(exam.closesAt))}</p>
+                                ${exam.banned ? '<span class="pill">Bị cấm thi</span>' : ''}
+                            </div>
+                            <div class="actions">
+                                ${canEdit ? `<button class="button secondary" type="button" data-edit-exam="${id}">Sửa</button>` : ''}
+                                ${canManage ? `<button class="button secondary" type="button" data-exam-results="${id}">Kết quả</button>` : ''}
+                                ${exam.canStart ? `<a class="button secondary" href="${examLink}">Làm bài</a>` : ''}
+                                ${!canManage && exam.usedAttempts ? `<a class="button text" href="${examLink}">Lịch sử</a>` : ''}
+                            </div>
+                        </article>`;
+                    }).join('')}</div>` : notice('Chương này chưa có bài kiểm tra.')}
+                </section>`).join('')}</div>` : notice(selectedChapterId ? 'Không tìm thấy chương học.' : 'Lớp chưa có bài kiểm tra.');
+            list.innerHTML = selectedChapterId ? `<div class="stack">
+                <div><a class="button secondary" href="${escapeHtml(basePath.replace(/^\/classes\//, '#lop/'))}/exams">
+                    Tất cả bài kiểm tra</a></div>
+                ${examGroups}
+            </div>` : examGroups;
             for (const button of list.querySelectorAll('[data-edit-exam]')) {
-                button.addEventListener('click', () => showForm(tools, basePath, button.dataset.editExam));
+                button.addEventListener('click', () => showForm(tools, basePath, button.dataset.editExam, chapterList));
             }
             for (const button of list.querySelectorAll('[data-exam-results]')) {
                 button.addEventListener('click', () => showResults(tools, button.dataset.examResults));
@@ -249,7 +298,7 @@
     function showQuiz(tools, panel, payload) {
         const { api, escapeHtml, formatDate, feedback, bindForm, runAction, notice } = tools;
         const { exam, questions } = payload;
-        const heading = '#lop/' + encodeURIComponent(exam.classId);
+        const heading = '#lop/' + encodeURIComponent(exam.classId) + '/exams';
         const endpoint = route(exam.id);
         panel.innerHTML = `<div class="quiz stack">
             <a class="back-link" href="${heading}">← Về lớp học</a>
@@ -342,7 +391,7 @@
         try {
             const { exam, attempts } = await api(route(id) + '/history');
             panel.innerHTML = `<div class="quiz stack">
-                <a class="back-link" href="#lop/${encodeURIComponent(exam.classId)}">← Về lớp học</a>
+                <a class="back-link" href="#lop/${encodeURIComponent(exam.classId)}/exams">← Về lớp học</a>
                 <div class="page-heading"><h1>${escapeHtml(exam.title)}</h1>
                     <p>${exam.durationMinutes} phút · ${exam.attemptLimit} lượt · Đóng lúc ${escapeHtml(formatDate(exam.closesAt))}</p>
                 </div>
